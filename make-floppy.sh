@@ -59,7 +59,8 @@ fi
 # bootblock-header.bin: the first 138 bytes of a Mac OS boot floppy's boot blocks
 $PY -I mkfloppy.py --header bootblock-header.bin --boot boot.bin --stage2 build/stage2.bin \
   $STREAMS --out $NAME.dsk ${SPLIT:+--split $SPLIT}
-FILES=$(ls $NAME.dsk $NAME.image $NAME-2*.dsk $NAME-2*.image 2>/dev/null)
+# (a single disk has no -2 files: ls says so and fails, which set -e would stop on)
+FILES=$(ls $NAME.dsk $NAME.image $NAME-2*.dsk $NAME-2*.image 2>/dev/null || true)
 ls -l $FILES
 # Real-Plus builds also go to minivmac/ (disk1.dsk is what Mini vMac boots).
 if [ $TARGET = plus ]; then
