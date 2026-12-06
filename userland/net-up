@@ -13,7 +13,11 @@ addr=${2:-10.0.2.15}
 peer=${3:-10.0.2.2}
 
 ifconfig lo 127.0.0.1 up
-slattach -p slip -s "$baud" /dev/ttyS1 &
+# setsid: this hush has no job control (CONFIG_HUSH_JOB is off), so a job
+# started with & stays in the shell's process group, and Ctrl-C at the
+# console (to stop a ping) stopped slattach too: sl0 went with it. (Job
+# control instead: 3.5 KB more busybox, against 172 bytes for setsid.)
+setsid slattach -p slip -s "$baud" /dev/ttyS1 &
 # slattach turns ttyS1 into sl0; wait for it to appear.
 n=0
 while ! ifconfig sl0 >/dev/null 2>&1; do

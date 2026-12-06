@@ -25,3 +25,4 @@ CONFIG_FEATURE_HTTPD_PORT_DEFAULT=80
 CONFIG_FEATURE_HTTPD_CGI=y
 # Legacy BSD ptys (/dev/ptyp0): no devpts or ptmx in this kernel
 # CONFIG_FEATURE_DEVPTS is not set
+CONFIG_SETSID=y
