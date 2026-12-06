@@ -62,6 +62,12 @@ See [desktop/README.md](desktop/README.md) for how the desktop works.
 The build runs in Docker. On macOS the Linux kernel tree needs a
 case-sensitive volume.
 
+Rootless Podman works too: the scripts use it where there's no `docker`
+(or with `DOCKER=podman`), and run its containers with
+`--userns=keep-id:uid=1000,gid=1000`, so that the image's build user is you.
+For step 1, use `podman` for `docker` and add that option to the
+toolchain's `run`.
+
 1. Build the image and the toolchain (crosstool-ng, m68k uClinux with
    uClibc-ng and elf2flt):
    ```sh

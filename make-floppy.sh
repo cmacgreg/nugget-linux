@@ -14,6 +14,7 @@
 # what puts it on two disks. SPLIT=<bytes> caps disk 1, to test the swap.
 set -e
 cd "$(dirname "$0")"
+. docker/engine.sh
 TARGET=${1:-plus}
 case $TARGET in
   plus) TC=10 ;;
@@ -37,7 +38,7 @@ python3 -I mklogo.py asciilogo.txt > src/linux/arch/m68k/68000/macplus/nugget_lo
 
 # image.bin (for MAME's direct boot, mame/boot-linux.lua) is the base system,
 # or the set with the desktop disk 2.
-docker run --rm -e CROSS=m68k-macplus-uclinux-uclibc- -e MACPLUS_SCC_TC=$TC -e NET=$NET -e TOOLS=${TOOLS:-} -e PROF=${PROF:-} $VOLS macplus-build bash -c '
+$DOCKER run --rm $PODMAN_KEEPID -e CROSS=m68k-macplus-uclinux-uclibc- -e MACPLUS_SCC_TC=$TC -e NET=$NET -e TOOLS=${TOOLS:-} -e PROF=${PROF:-} $VOLS macplus-build bash -c '
   set -e
   [ -d /home/build/work/sysroot-bb ] || /scripts/build-uclibc.sh | tail -1
   /userland/build-userland.sh | grep -E "per-process|rootfs|WARNING"
