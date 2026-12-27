@@ -35,7 +35,6 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <sys/ioctl.h>
-#include <sys/reboot.h>
 #include <sys/utsname.h>
 #include <linux/fd.h>
 #include <sys/socket.h>
@@ -289,6 +288,7 @@ static GR_GC_ID xor_gc;		/* outlines on the desktop: dragging, zooming */
 static GR_FONT_ID font;
 static int font_h, font_ascent;
 static volatile sig_atomic_t quitting;
+static int init_sig;		/* once we've quit, for init: Restart, Shut Down */
 
 static void redraw_win(Win *w, int x, int y, int width, int height, int clear);
 static void refresh_all(int vol);
@@ -494,8 +494,8 @@ static int alert_t(const char *title, const char *msg, const char *b0, const cha
 			W = text_width(q, n) + tx + 16;
 		q += n + (e != NULL);
 	}
-	if (W > 500)
-		W = 500;
+	if (W > SCREEN_WIDTH - 12)
+		W = SCREEN_WIDTH - 12;
 	if (14 + lines * (font_h + 2) + 46 > H)
 		H = 14 + lines * (font_h + 2) + 46;
 	by = H - 30;
@@ -506,7 +506,7 @@ static int alert_t(const char *title, const char *msg, const char *b0, const cha
 			    GR_WM_PROPS_NOMOVE | GR_WM_PROPS_NOAUTOMOVE, (char *)title, GR_ROOT_WINDOW_ID,
 			    /* the frame goes there: a border round it, the
 			     * caption (19) and its line above */
-			    (512 - W - 2) / 2, (342 - H - 22) / 2, W, H, WHITE);
+			    (SCREEN_WIDTH - W - 2) / 2, (SCREEN_HEIGHT - H - 22) / 2, W, H, WHITE);
 	GrSelectEvents(wid, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN |
 		       GR_EVENT_MASK_BUTTON_UP | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_CLOSE_REQ);
 	GrMapWindow(wid);
@@ -621,7 +621,7 @@ static void busy(const char *msg)
 	if (!msg)
 		return;
 	busy_wid = GrNewWindowEx(GR_WM_PROPS_NODECORATE | GR_WM_PROPS_SAVEUNDER, "", GR_ROOT_WINDOW_ID,
-				 (512 - WAIT_W) / 2, (342 - WAIT_H) / 2, WAIT_W, WAIT_H, WHITE);
+				 (SCREEN_WIDTH - WAIT_W) / 2, (SCREEN_HEIGHT - WAIT_H) / 2, WAIT_W, WAIT_H, WHITE);
 	GrMapWindow(busy_wid);
 	GrRect(busy_wid, gc, 0, 0, WAIT_W, WAIT_H);
 	GrRect(busy_wid, gc, 3, 3, WAIT_W - 6, WAIT_H - 6);
@@ -1112,13 +1112,13 @@ static void select_only(Win *keep, int idx)
 
 #define DIW	72
 #define DIH	50
-#define DIX	(512 - DIW - 2)
+#define DIX	(SCREEN_WIDTH - DIW - 2)
 
 #define TRASH_SLOT	5	/* the bottom of the screen */
 
 static int desk_y(int slot)
 {
-	return slot == TRASH_SLOT ? 342 - DIH - 4 : 26 + slot * 58;
+	return slot == TRASH_SLOT ? SCREEN_HEIGHT - DIH - 4 : 26 + slot * 58;
 }
 
 static void desk_icon(GR_WINDOW_ID wid, int full);
@@ -1362,6 +1362,13 @@ static void mount_floppy(int i)
 /* a drive floppysaver is using (its pid): left alone till it's done */
 static pid_t held_by[2];
 
+/* how often to look for a disk, idle */
+#ifdef PB170
+#define IDLE_MS	1000
+#else
+#define IDLE_MS	2000
+#endif
+
 static void poll_floppies(void)
 {
 	int i;
@@ -1379,10 +1386,12 @@ static void poll_floppies(void)
 		fd = open(dev_of(vols[i].drive), O_RDONLY);
 		if (fd < 0)
 			continue;	/* empty */
-		close(fd);
+		/* (open till it's mounted: at the last close the motor stops and
+		 * what was read is forgotten) */
 		busy("Reading the disk...");
 		mount_floppy(i);
 		busy(NULL);
+		close(fd);
 	}
 }
 
@@ -2200,14 +2209,15 @@ static void launch(const char *prog, const char *arg, int x, int y, int w, int h
 			return;
 		}
 		/* desktop programs run as they are, others in a terminal: ours
-		 * are links to nxapps (/apps/Eyes -> /bin/eyes -> nxapps) */
-		char in_bin[40], to[16];
-		ssize_t tl;
+		 * are nxapps under another name (/apps/Eyes -> /bin/eyes, a
+		 * symlink to nxapps or, on the PB170, a hard link) */
+		char in_bin[40];
+		struct stat is, nx;
 
 		snprintf(in_bin, sizeof(in_bin), "/bin/%s", base);
-		tl = readlink(in_bin, to, sizeof(to) - 1);
-		to[tl > 0 ? tl : 0] = 0;
-		if (strcmp(to, "nxapps") && strncmp(base, "nx", 2) && strcmp(base, "nugedit") &&
+		if ((stat(in_bin, &is) || stat("/bin/nxapps", &nx) ||
+		     is.st_ino != nx.st_ino || is.st_dev != nx.st_dev) &&
+		    strncmp(base, "nx", 2) && strcmp(base, "nugedit") &&
 		    strcmp(base, "FloppySaver") && strcmp(base, "frogsurf") &&
 		    strcmp(base, "nugmon") && strcmp(base, "eyes")) {
 			arg = prog;
@@ -2246,7 +2256,7 @@ static void launch(const char *prog, const char *arg, int x, int y, int w, int h
 		watch_cid = GrNewCursor(16, 16, 7, 7, WHITE, BLACK, ink, mask);
 	}
 	if (!watch_win) {
-		watch_win = GrNewInputWindow(GR_ROOT_WINDOW_ID, 0, 0, 512, 342);
+		watch_win = GrNewInputWindow(GR_ROOT_WINDOW_ID, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 		GrSetWindowCursor(watch_win, watch_cid);
 		GrSelectEvents(watch_win, GR_EVENT_MASK_FOCUS_OUT);
 	}
@@ -3063,7 +3073,8 @@ static void serve_requests(void)
 
 /*
  * The NugEdits running (ours or not, but not ones that have ended), by
- * their /proc/PID/stat: "PID (nugedit) S ...".
+ * their /proc/PID/stat: "PID (nugedit) S ...", or NugEdit, as it's called
+ * when it was started from Apps.
  */
 static int find_editors(pid_t *p, int max)
 {
@@ -3085,7 +3096,8 @@ static int find_editors(pid_t *p, int max)
 		len = read(fd, st, sizeof(st) - 1);
 		close(fd);
 		st[len > 0 ? len : 0] = 0;
-		if (strstr(st, " (nugedit) ") && !strstr(st, ") Z"))
+		if ((strstr(st, " (nugedit) ") || strstr(st, " (NugEdit) ")) &&
+		    !strstr(st, ") Z"))
 			p[n++] = atoi(st);
 	}
 	closedir(d);
@@ -3332,9 +3344,9 @@ static void draw_clock(void)
 		 tm->tm_hour < 12 ? "AM" : "PM");
 	w = text_width(s, strlen(s));
 	set_fg(WHITE);
-	GrFillRect(bar_wid, gc, 512 - 90, 1, 90, MBH - 2);
+	GrFillRect(bar_wid, gc, SCREEN_WIDTH - 90, 1, 90, MBH - 2);
 	set_fg(BLACK);
-	GrText(bar_wid, gc, 512 - 14 - w, (MBH - font_h) / 2, s, strlen(s),
+	GrText(bar_wid, gc, SCREEN_WIDTH - 14 - w, (MBH - font_h) / 2, s, strlen(s),
 	       GR_TFASCII | GR_TFTOP);
 	clock_min = tm->tm_min;
 }
@@ -3344,7 +3356,7 @@ static void draw_clock(void)
  * nothing's connected (eth0 or sl0 up). Checked every 2 s while idle
  * (tray_check), with the floppies; a click opens Network.
  */
-#define TRAY_X	(512 - 90 - 22)
+#define TRAY_X	(SCREEN_WIDTH - 90 - 22)
 #define TRAY_W	16
 static int tray_shown = -1;
 
@@ -3366,6 +3378,16 @@ static int net_up(void)
 	return 0;
 }
 
+/* (the PowerBook 170's single disk has no networking, so no icon) */
+static int have_net(void)
+{
+	static int have = -1;
+
+	if (have < 0)
+		have = access("/bin/network", X_OK) == 0;
+	return have;
+}
+
 static void draw_tray(void)
 {
 	/* up and down arrows: ../icons/network-topbar.png (16x12) */
@@ -3374,6 +3396,8 @@ static void draw_tray(void)
 	GR_BITMAP b[12];
 	int i, on = tray_shown = net_up();
 
+	if (!have_net())
+		return;
 	for (i = 0; i < 12; i++)
 		b[i] = on ? jack[i] : jack[i] & (i & 1 ? 0x5555 : 0xAAAA);
 	set_fg(WHITE);
@@ -3394,9 +3418,9 @@ static void redraw_bar(void)
 	int i;
 
 	set_fg(WHITE);
-	GrFillRect(bar_wid, gc, 0, 0, 512, MBH - 1);
+	GrFillRect(bar_wid, gc, 0, 0, SCREEN_WIDTH, MBH - 1);
 	set_fg(BLACK);
-	GrLine(bar_wid, gc, 0, MBH - 1, 511, MBH - 1);
+	GrLine(bar_wid, gc, 0, MBH - 1, SCREEN_WIDTH - 1, MBH - 1);
 	for (i = 0; i < NMENUS; i++)
 		draw_title(i, i == menu_open);
 	draw_clock();
@@ -3505,8 +3529,8 @@ static void open_menu(int which)
 	for (i = 0; i < menu_n; i++)
 		menu_h += mitem_h(&mitems[i]);
 	menu_x = mtitle_x[which];
-	if (menu_x + menu_w > 512)
-		menu_x = 512 - menu_w;
+	if (menu_x + menu_w > SCREEN_WIDTH)
+		menu_x = SCREEN_WIDTH - menu_w;
 	menu_open = which;
 	menu_hot = -1;
 	draw_title(which, 1);
@@ -3525,7 +3549,7 @@ static void open_menu(int which)
 	}
 	menu_wid = menu_win;
 	if (!menu_catch) {
-		menu_catch = GrNewInputWindow(GR_ROOT_WINDOW_ID, 0, 0, 512, 342);
+		menu_catch = GrNewInputWindow(GR_ROOT_WINDOW_ID, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 		GrSelectEvents(menu_catch, GR_EVENT_MASK_BUTTON_DOWN);
 	}
 	GrMapWindow(menu_catch);
@@ -3603,11 +3627,8 @@ static void do_mitem(int i)
 			   "Shut down the Macintosh?", "Cancel",
 			   m.action == A_RESTART ? "Restart" : "Shut Down"))
 			break;
-		if (!close_editors())
-			break;
-		quit_shell();		/* the floppies' changes out */
-		sync();
-		reboot(m.action == A_RESTART ? RB_AUTOBOOT : RB_HALT_SYSTEM);
+		init_sig = m.action == A_RESTART ? SIGTERM : SIGUSR2;
+		quitting = 1;
 		break;
 	case A_QUIT:
 		quitting = 1;
@@ -3640,7 +3661,7 @@ static void make_bar(void)
 		x += mtitle_w[i];
 	}
 	bar_wid = GrNewWindowEx(GR_WM_PROPS_NODECORATE, "", GR_ROOT_WINDOW_ID,
-				0, 0, 512, MBH, WHITE);
+				0, 0, SCREEN_WIDTH, MBH, WHITE);
 	GrSelectEvents(bar_wid, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN |
 		       GR_EVENT_MASK_BUTTON_UP | GR_EVENT_MASK_MOUSE_POSITION);
 	GrMapWindow(bar_wid);
@@ -3678,7 +3699,7 @@ static int bar_event(GR_EVENT *ev)
 				close_menu();	/* a click elsewhere */
 			return 0;
 		}
-		if (b->wid == bar_wid && menu_open < 0 && b->x >= TRAY_X - 2 &&
+		if (b->wid == bar_wid && menu_open < 0 && have_net() && b->x >= TRAY_X - 2 &&
 		    b->x < TRAY_X + TRAY_W + 2) {
 			launch("/bin/network", NULL, TRAY_X, 0, TRAY_W, MBH);
 			return 1;
@@ -3958,7 +3979,7 @@ int main(int argc, char **argv)
 		if (quitting) {		/* Quit Desktop: the editors first */
 			if (close_editors())
 				break;
-			quitting = 0;
+			quitting = init_sig = 0;
 		}
 		if (!GrQueueLength())
 			draw_dirty();
@@ -3966,7 +3987,7 @@ int main(int argc, char **argv)
 			GrGetFocus();
 			bench_last = bench_ms();
 		}
-		GrGetNextEventTimeout(&ev, bench_n || bench_wid ? BENCH_IDLE : 2000);
+		GrGetNextEventTimeout(&ev, bench_n || bench_wid ? BENCH_IDLE : IDLE_MS);
 		if (test_prog && time(NULL) >= test_at) {
 			launch(test_prog + 1, NULL, 0, 0, 0, 0);
 			test_prog = NULL;
@@ -4049,6 +4070,12 @@ int main(int argc, char **argv)
 	unlink(REQ_FIFO);
 	GrClose();
 	stop_server();
+	/* Restart, Shut Down: init's to do (as reboot and poweroff), so the
+	 * disks are unmounted first */
+	if (init_sig) {
+		kill(1, init_sig);
+		return 0;
+	}
 	/* something to run with the desktop gone, in its place (NuggetInstall:
 	 * the shell's installer, with the memory the desktop had, then the
 	 * desktop again): /tmp/.after-desktop, a shell command */

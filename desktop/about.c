@@ -47,7 +47,8 @@ static void info(void)
 				avail = atol(line + 13);
 		fclose(f);
 	}
-	/* the RAM fitted: the screen is 0x5900 below its top on the Plus */
+	/* the RAM fitted: the screen is 0x5900 below its top on the Plus
+	 * (macplusfb; not on the PowerBook 170: "Memory:" without it) */
 	if ((f = fopen("/proc/iomem", "r"))) {
 		while (fgets(line, sizeof(line), f))
 			if (strstr(line, "macplusfb"))
@@ -68,13 +69,25 @@ static void info(void)
 	else
 		snprintf(up, sizeof(up), "%ld hour%s, %ld minute%s", secs / 3600,
 			 secs < 7200 ? "" : "s", secs / 60 % 60, secs / 60 % 60 == 1 ? "" : "s");
+#ifdef PB170
+	snprintf(lines[0], 64, "Nugget Linux on the PowerBook 170");
+#else
 	snprintf(lines[0], 64, "Nugget Linux on the Macintosh Plus");
+#endif
 	snprintf(lines[1], 64, "Developed by Sean Malseed (Action Retro)");
 	lines[2][0] = 0;
+#ifdef PB170
+	snprintf(lines[3], 64, "Computer: PowerBook 170, Motorola 68030 at 25 MHz");
+#else
 	snprintf(lines[3], 64, "Computer: Macintosh Plus, Motorola 68000 at 7.83 MHz");
-	snprintf(lines[4], 64, "Screen: 512 x 342, black and white");
+#endif
+	snprintf(lines[4], 64, "Screen: %d x %d, black and white", SCREEN_WIDTH, SCREEN_HEIGHT);
 	snprintf(lines[5], 64, "Memory: %s%ld KB for programs, %ld KB free", mem, total, avail);
+#ifdef PB170
+	snprintf(lines[6], 64, "System: Linux %s, Nano-X, BusyBox", rel);
+#else
 	snprintf(lines[6], 64, "System: Linux %s without an MMU, Nano-X, BusyBox", rel);
+#endif
 	snprintf(lines[7], 64, "Desktop: Nugget Advanced Desktop System (NADS)");
 	snprintf(lines[8], 64, "Running for %s", up);
 	nlines = 9;
@@ -141,7 +154,7 @@ int main(void)
 	H = 14 + nlines * (fh + 2) + 46;
 	/* centred, as it was (the frame there: a border round it, the caption) */
 	win = GrNewWindowEx(GR_WM_PROPS_APPWINDOW | GR_WM_PROPS_NORESIZE | GR_WM_PROPS_NOAUTOMOVE,
-			    "About", GR_ROOT_WINDOW_ID, (512 - W - 2) / 2, (342 - H - 22) / 2,
+			    "About", GR_ROOT_WINDOW_ID, (SCREEN_WIDTH - W - 2) / 2, (SCREEN_HEIGHT - H - 22) / 2,
 			    W, H, WHITE);
 	GrSelectEvents(win, GR_EVENT_MASK_EXPOSURE | GR_EVENT_MASK_BUTTON_DOWN |
 		       GR_EVENT_MASK_BUTTON_UP | GR_EVENT_MASK_KEY_DOWN | GR_EVENT_MASK_CLOSE_REQ);

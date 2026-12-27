@@ -51,7 +51,21 @@ enum { B_SAVE, B_DISC, B_CONN, NB };
 static const int bx[NB] = { 12, W - 12 - 2 * BTN_W - 12, W - 12 - BTN_W };
 static const char *const blab[NB] = { "Save", "Disconnect", "Connect" };
 
-static int type = ETH, speed = 9600, focus = F_ADDR, held = -1;
+/* (the PowerBook 170 has no Ethernet yet) */
+#ifdef PB170
+#define TYPE0	SLIP
+#define NSPEED	3
+#define SPEED0	57600
+#else
+#define TYPE0	ETH
+#define NSPEED	2
+#define SPEED0	9600
+#endif
+static const int speeds[] = { 9600, 19200, 57600 };
+static const char *const sname[] = { "9600", "19200", "57600" };
+#define SPX(i)	(FX + (i) * (NSPEED == 3 ? 60 : 84))
+
+static int type = TYPE0, speed = SPEED0, focus = F_ADDR, held = -1;
 /* (allocated at the start: nxapps's programs share one static data
  * block, so what's here all of them would pay for) */
 static struct nw_vars {
@@ -171,8 +185,12 @@ static void set_line(char *l)
 		type = SLIP;
 	else if (!strcmp(l, "type=ethernet"))
 		type = ETH;
-	else if (!strncmp(l, "slip.speed=", 11))
-		speed = atoi(l + 11) == 19200 ? 19200 : 9600;
+	else if (!strncmp(l, "slip.speed=", 11)) {
+		speed = 9600;
+		for (i = 0; i < NSPEED; i++)
+			if (atoi(l + 11) == speeds[i])
+				speed = speeds[i];
+	}
 	for (t = 0; t < 2; t++)
 		for (i = 0; i < NF; i++)
 			if (!strncmp(l, key[t][i], strlen(key[t][i])))
@@ -508,8 +526,8 @@ static void draw_all(void)
 	}
 	if (type == SLIP) {
 		text(12, 116, "Speed:");
-		radio(FX, 116, speed == 9600, "9600");
-		radio(FX + 84, 116, speed == 19200, "19200");
+		for (i = 0; i < NSPEED; i++)
+			radio(SPX(i), 116, speed == speeds[i], sname[i]);
 	}
 	GrLine(win, gc, 12, 134, W - 13, 134);
 	status();
@@ -566,11 +584,11 @@ static void click(int x, int y)
 		type = ETH;
 	else if (in(x, y, FX + 84, 10, 110, 16))
 		type = SLIP;
-	else if (type == SLIP && in(x, y, FX, 114, 80, 16))
-		speed = 9600;
-	else if (type == SLIP && in(x, y, FX + 84, 114, 80, 16))
-		speed = 19200;
-	else {
+	else if (type == SLIP && in(x, y, FX, 114, SPX(NSPEED) - FX, 16)) {
+		for (i = NSPEED - 1; i > 0 && x < SPX(i); i--)
+			;
+		speed = speeds[i];
+	} else {
 		for (i = 0; i < NF; i++)
 			if (in(x, y, FX, fy[i], FW, FLD_H))
 				focus = i;
@@ -605,6 +623,10 @@ int main(int argc, char **argv)
 
 	if (!(V = calloc(1, sizeof(*V))))
 		return 1;
+	/* net-up's own addresses, slirp's: what's connected or saved goes over them */
+	strcpy(fld[SLIP][F_ADDR], "10.0.2.15");
+	strcpy(fld[SLIP][F_ROUTER], "10.0.2.2");
+	strcpy(fld[SLIP][F_DNS], "10.0.2.3");
 	atexit(fmc_cleanup);
 	if (argc > 1 && !strcmp(argv[1], "-auto")) {	/* (no window) */
 		if (live(0) < 0 && load())

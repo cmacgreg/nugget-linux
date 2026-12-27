@@ -2,7 +2,8 @@
  * The Mac Plus ROM's own cursors (its CURS resources): 1 the I-beam, 2 the
  * crosshair, 3 the thick plus, 4 the wristwatch. Read where they are in the
  * ROM (no MMU: it's at 0x400000 for any program), as a Nano-X cursor.
- * 0 if the ROM hasn't it (the caller draws its own then).
+ * 0 if the ROM hasn't it (the caller draws its own then), and always on
+ * the PowerBook 170 (its ROM isn't there for a program: the MMU).
  *
  * A CURS: 16 rows of ink, 16 of mask, then the hotspot (row, column). As
  * on the Mac: ink and mask black, mask alone white, neither clear.
@@ -24,6 +25,9 @@ static GR_CURSOR_ID rom_cursor(int id)
 	int i, j, nt;
 	GR_BITMAP ink[16], mask[16];
 
+#if PB170
+	return 0;
+#endif
 #define RD16(p)	((p)[0] << 8 | (p)[1])
 	m = (unsigned long)RD16(r + 0x1a) << 16 | RD16(r + 0x1c);
 	/* (the resource map proper: 4 bytes on from where the header says) */

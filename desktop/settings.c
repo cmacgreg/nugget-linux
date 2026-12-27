@@ -35,6 +35,8 @@
 enum { P_MON, P_DAY, P_YEAR, P_HOUR, P_MIN, P_AMPM, NP };
 enum { B_NET, B_WALL, B_SET, NB, A_UP = NB, A_DOWN };
 static const int bx[NB] = { 12, 12 + BTN_W + 10, W - 12 - BTN_W };
+/* (Network...: not where there's no such program, the PowerBook 170's single disk) */
+#define FIRST_B	(access("/bin/network", X_OK) == 0 ? B_NET : B_WALL)
 static const char *const blab[NB] = { "Network...", "Wallpaper...", "Set Clock" };
 
 static GR_WINDOW_ID win;
@@ -189,7 +191,7 @@ static void draw_all(void)
 		draw_row(ROW2, P_HOUR, P_AMPM, ":");
 	draw_arrows();
 	draw_msg();
-	for (i = 0; i < NB; i++)
+	for (i = FIRST_B; i < NB; i++)
 		draw_button(i);
 }
 
@@ -379,7 +381,7 @@ static void click(int x, int y)
 {
 	int i;
 
-	for (i = 0; i < NB; i++)
+	for (i = FIRST_B; i < NB; i++)
 		if (in(x, y, bx[i], BTN_Y, BTN_W, BTN_H))
 			held = i;
 	if (in(x, y, AX, ROW1 - 4, 20, 21))

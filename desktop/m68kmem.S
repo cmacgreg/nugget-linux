@@ -75,3 +75,6 @@ memcpy:
 	move.l	4(%sp),%d0
 	rts
 	.size	memcpy, .-memcpy
+
+| (no executable stack wanted: for the PowerBook 170's ELF programs)
+	.section .note.GNU-stack,"",@progbits

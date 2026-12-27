@@ -1,6 +1,8 @@
 # Nano-X for Nugget Linux (Mac Plus, m68k uClinux, bFLT), after Makefile.elks.
 # build-desktop.sh copies this into the Microwindows src/ tree and runs it:
 #   make -f Makefile.nugget CROSS=m68k-macplus-uclinux-uclibc-
+# PB170=1: for the PowerBook 170 (68030 with the MMU, 640x400): static ELF
+# programs from the m68k-pb170-linux toolchain and its own C library.
 # The server (bin/nano-X) has the nanowm window manager built in; clients
 # link with lib/libnano-X.a and talk to it over a Unix socket.
 CROSS   ?= m68k-macplus-uclinux-uclibc-
@@ -22,6 +24,19 @@ LDFLAGS = --sysroot=$(SYSROOT) -m68000 -msep-data -Wl,-elf2flt -Wl,-move-rodata 
 # libgcc's divide and multiply call each other with 16-bit branches: pull
 # them all in at once, so that the C library can't end up between them.
 LDFLAGS += -Wl,-u,__mulsi3,-u,__divsi3,-u,__udivsi3,-u,__modsi3,-u,__umodsi3
+
+ifdef PB170
+CFLAGS  = -Os -m68030 -ffunction-sections -fdata-sections -DPB170=1
+CFLAGS += -DLINUX=1 -DUNIX=1 -DNDEBUG=1 -DNONETWORK=0 -DMW_CPU_BIG_ENDIAN=1 -DNUGGET=1
+CFLAGS += -DMWCONFIG_FILE='"mwconfig.nugget"'
+CFLAGS += -DMWPIXEL_FORMAT=MWPF_PALETTE -DSCREEN_PIXTYPE=MWPF_PALETTE
+CFLAGS += -DSCREEN_WIDTH=640 -DSCREEN_HEIGHT=400
+CFLAGS += -Iinclude -Wno-unused-variable -Wno-unused-but-set-variable
+CFLAGS += -Wno-missing-field-initializers -Wno-implicit-function-declaration
+LDFLAGS = -static -Wl,--gc-sections
+# (ELF: no bFLT header to set the stack size in; the MMU grows the stack)
+FLTHDR  = true
+endif
 
 DRIVERS = drivers/scr_fb.o drivers/fb.o drivers/fblin1.o drivers/genmem.o drivers/genfont.o
 DRIVERS += drivers/mou_devmice.o drivers/kbd_tty.o drivers/rasterops.o
@@ -75,7 +90,7 @@ bin/nano-X: $(SERVER)
 # A 16 KB stack: writing a new file onto a floppy (libhfs's B-tree inserts,
 # a node on the stack a level) overflowed 12 KB, into the client library's
 # request buffer, and the server cut it off ("request too large")
-HFS = /home/build/work/hfsutils/libhfs
+HFS ?= /home/build/work/hfsutils/libhfs
 demos/nanox/nxfiles.o demos/nanox/fsave.o demos/nanox/floppysaver.o: CFLAGS += -I$(HFS)
 bin/nxfiles: demos/nanox/nxfiles.o demos/nanox/fsave.o demos/nanox/floppysaver.o lib/libnano-X.a m68kmem.o $(HFS)/libhfs.a
 	@mkdir -p bin

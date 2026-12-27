@@ -1778,7 +1778,7 @@ index 818c99e..9f8b161 100644
  	NULL,		/* BlitCopyRGBA8888*/
  	NULL,		/* BlitSrcOverRGBA8888*/
 diff --git a/src/drivers/genfont.c b/src/drivers/genfont.c
-index c2e630b..5c9bd96 100644
+index c2e630b..5d6af16 100644
 --- a/src/drivers/genfont.c
 +++ b/src/drivers/genfont.c
 @@ -12,6 +12,7 @@
@@ -1789,7 +1789,7 @@ index c2e630b..5c9bd96 100644
  #include <stdio.h>
  #include "device.h"
  #include "genfont.h"
-@@ -88,6 +89,138 @@ MWFONTPROCS mwfontprocs = {
+@@ -88,6 +89,167 @@ MWFONTPROCS mwfontprocs = {
   * format for use by the .fnt loader using the fonts/convbdf.c program.
   */
  
@@ -1822,12 +1822,40 @@ index c2e630b..5c9bd96 100644
 +}
 +
 +/* FONT 12 in the ROM: its data, or NULL */
++static const unsigned char *rom_end = ROM_BASE + ROM_SIZE;
++
++#if PB170
++/*
++ * The PowerBook 170: a program can't read the ROM (the MMU), so the floppy's
++ * loader leaves the same FONT in /etc/chicago (floppy/stage2.c).
++ */
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/mman.h>
++static const unsigned char *rom_font(void)
++{
++	int fd = open("/etc/chicago", O_RDONLY);
++	long n;
++	void *p;
++
++	if (fd < 0)
++		return NULL;
++	n = lseek(fd, 0, SEEK_END);
++	p = n > 26 ? mmap(0, n, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
++	close(fd);
++	if (p == MAP_FAILED)
++		return NULL;
++	rom_end = (unsigned char *)p + n;
++	return p;
++}
++#else
 +static const unsigned char *rom_font(void)
 +{
 +	const unsigned char *r = ROM_BASE, *map, *tl, *e;
-+	unsigned long m = rd32(r + 0x1a);	/* the resource map's offset */
++	unsigned long m;
 +	int nt, i, j;
 +
++	m = rd32(r + 0x1a);			/* the resource map's offset */
 +	/* (the map proper starts 4 bytes on: its offsets count from there) */
 +	if (m < 0x100 || m + 4 + 32 > ROM_SIZE)
 +		return NULL;
@@ -1853,6 +1881,7 @@ index c2e630b..5c9bd96 100644
 +	}
 +	return NULL;
 +}
++#endif
 +
 +void
 +nx_chicago_load(void)
@@ -1878,7 +1907,7 @@ index c2e630b..5c9bd96 100644
 +	bits = f + 26;
 +	loc = bits + rw * 2 * h;
 +	ow = loc + 2 * (lc - fc + 3);
-+	if (ow + 2 * (lc - fc + 3) > ROM_BASE + ROM_SIZE)
++	if (ow + 2 * (lc - fc + 3) > rom_end)
 +		goto none;
 +	for (c = 0; c < CH_COUNT; c++) {
 +		int i = CH_FIRST + c - fc, owv, x0, x1, off, wid;
@@ -1928,7 +1957,7 @@ index c2e630b..5c9bd96 100644
  /* first font is default font*/
  MWCOREFONT gen_fonts[NUMBER_FONTS] = {
  	{&mwfontprocs, 0, 0, 0, 0, MWFONT_SYSTEM_VAR,   &font_winFreeSansSerif11x13},
-@@ -96,6 +229,7 @@ MWCOREFONT gen_fonts[NUMBER_FONTS] = {
+@@ -96,6 +258,7 @@ MWCOREFONT gen_fonts[NUMBER_FONTS] = {
  	{&mwfontprocs, 0, 0, 0, 0, "Helvetica",         &font_winFreeSansSerif11x13}, /* redirect*/
  	{&mwfontprocs, 0, 0, 0, 0, "Terminal",          &font_X6x13}	/* redirect*/
  };
@@ -2095,7 +2124,7 @@ index 3da63c9..8e91907 100644
  	return KBD_KEYPRESS;/* keypress*/
  }
 diff --git a/src/drivers/osdep.c b/src/drivers/osdep.c
-index bb42531..7d61a18 100644
+index bb42531..f947388 100644
 --- a/src/drivers/osdep.c
 +++ b/src/drivers/osdep.c
 @@ -82,8 +82,8 @@ GdError(const char *format, ...)
@@ -2109,6 +2138,32 @@ index bb42531..7d61a18 100644
  	write(2, buf, strlen(buf));
  #elif HAVE_FILEIO
  	vsprintf(buf, format, args);
+@@ -167,10 +167,25 @@ GdDelay(MWTIMEOUT msecs)
+ #endif
+ }
+ 
++#if PB170
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/ioctl.h>
++#include <linux/kd.h>
++#endif
+ /* ring bell*/
+ void
+ GdBell(void)
+ {
++#if PB170
++	/* the console's bell, without writing on the screen (no FILEIO here) */
++	int fd = open("/dev/tty0", O_WRONLY | O_NOCTTY);
++
++	if (fd >= 0) {
++		ioctl(fd, KDMKTONE, 125 << 16 | 1193182 / 750);
++		close(fd);
++	}
++#endif
+ #if HAVE_FILEIO && !(PSP | EMSCRIPTEN | AJAGUAR)
+ 	write(2, "\7", 1);
+ #endif
 diff --git a/src/engine/devclip1.c b/src/engine/devclip1.c
 index dbf1c1b..2e21b94 100644
 --- a/src/engine/devclip1.c
