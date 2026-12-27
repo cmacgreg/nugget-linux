@@ -93,7 +93,8 @@ PowerBook's own: the loader copies it out of the ROM.
 
 ## Building
 
-The build runs in Docker. On macOS the Linux kernel tree needs a
+The build runs in Docker; besides that it needs bash and Python 3 (with
+venv), and about 10 GB of disk. On macOS the Linux kernel tree needs a
 case-sensitive volume.
 
 Rootless Podman works too: the scripts use it where there's no `docker`
@@ -112,15 +113,16 @@ toolchain's `run`.
    For the PowerBook 170, run it again with `-e PB170=1`: an ELF toolchain,
    m68k Linux with an MMU for the 68030 and its 68882, and uClibc-ng. Its
    kernel is built with the image's Debian `m68k-linux-gnu` gcc.
-2. Get the third-party sources into the places the build expects, and apply
-   our patches:
-   - `src/linux`: mainline Linux at tag `v7.4-rc7`, plus
-     `patches/linux-7.4-macplus.patch`
-   - `desktop/microwindows`: [ghaerr/microwindows](https://github.com/ghaerr/microwindows)
-     at `3b20527`, plus `desktop/microwindows.patch`
-   - `hfs/hfsutils-3.2.6`: hfsutils 3.2.6 (see [hfs/README.md](hfs/README.md)),
-     plus `hfs/hfsutils.patch`
-   - BusyBox is downloaded by the build.
+2. Get the third-party sources and apply our patches:
+   ```sh
+   ./get-sources.sh
+   ```
+   It fetches mainline Linux v7.4-rc7 (`src/linux`),
+   [Microwindows](https://github.com/ghaerr/microwindows) at `3b20527`
+   (`desktop/microwindows`) and hfsutils 3.2.6 (`hfs/hfsutils-3.2.6`, see
+   [hfs/README.md](hfs/README.md)). BusyBox is downloaded by the build.
+   It needs git, wget and patch; without them, run it in the image:
+   `docker run --rm -v $PWD:/out -w /out macplus-build ./get-sources.sh`
 3. A Python with machfs, for writing HFS:
    `python3 -m venv .venv && .venv/bin/pip install machfs`
 4. Build:
