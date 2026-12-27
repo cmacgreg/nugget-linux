@@ -36,7 +36,7 @@ case ${2:-} in
   *) echo "usage: $0 plus|mame|pb170 [set]"; exit 1 ;;
 esac
 NAME=linux-$TARGET${NET:+-set}
-# Python with machfs (HFS writer): python3 -m venv .venv && .venv/bin/pip install machfs
+# Python with machfs (HFS writer): python3 -m venv .venv && .venv/bin/pip install machfs==1.3
 PY=${PY:-$PWD/.venv/bin/python}
 VOLS="-v macplus-xtools:/home/build/x-tools -v macplus-work:/home/build/work -v $PWD/src:/src -v $PWD:/out -v $PWD/docker:/scripts -v $PWD/floppy:/floppy -v $PWD/userland:/userland -v $PWD/desktop:/desktop -v $PWD/hfs:/hfs"
 
@@ -48,7 +48,7 @@ if [ $TARGET = pb170 ]; then
 # An ELF userland (the m68k-pb170-linux toolchain: PB170=1
 # docker/build-toolchain.sh); the kernel is built with Debian's gcc.
 $DOCKER run --rm $PODMAN_KEEPID -e PB170=1 -e NET=$NET -e LIBC=${LIBC:-} -e TOOLS=${TOOLS:-} $VOLS macplus-build bash -c '
-  set -e
+  set -e -o pipefail	# (a failed script stops it, grep after it or not)
   W=/home/build/work
   R=$W/rootfs-pb170${NET:+-net}
   C=/floppy/build/root-pb170${NET:+-net}.cpio
@@ -62,7 +62,7 @@ else
 # image.bin (for MAME's direct boot, mame/boot-linux.lua) is the base system,
 # or the set with the desktop disk 2.
 $DOCKER run --rm $PODMAN_KEEPID -e CROSS=m68k-macplus-uclinux-uclibc- -e MACPLUS_SCC_TC=$TC -e NET=$NET -e TOOLS=${TOOLS:-} -e PROF=${PROF:-} $VOLS macplus-build bash -c '
-  set -e
+  set -e -o pipefail	# (a failed script stops it, grep after it or not)
   [ -d /home/build/work/sysroot-bb ] || /scripts/build-uclibc.sh | tail -1
   /userland/build-userland.sh | grep -E "per-process|rootfs|WARNING"
   W=/home/build/work

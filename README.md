@@ -124,7 +124,7 @@ toolchain's `run`.
    It needs git, wget and patch; without them, run it in the image:
    `docker run --rm -v $PWD:/out -w /out macplus-build ./get-sources.sh`
 3. A Python with machfs, for writing HFS:
-   `python3 -m venv .venv && .venv/bin/pip install machfs`
+   `python3 -m venv .venv && .venv/bin/pip install machfs==1.3`
 4. Build:
    ```sh
    ./make-floppy.sh plus        # floppy/linux-plus.dsk
