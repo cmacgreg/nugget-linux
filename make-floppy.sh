@@ -89,8 +89,9 @@ $PY -I mkfloppy.py --header bootblock-header.bin --boot boot.bin --stage2 build/
 # (a single disk has no -2 files: ls says so and fails, which set -e would stop on)
 FILES=$(ls $NAME.dsk $NAME.image $NAME-2*.dsk $NAME-2*.image 2>/dev/null || true)
 ls -l $FILES
-# Real-Plus builds also go to minivmac/ (disk1.dsk is what Mini vMac boots).
-if [ $TARGET = plus ]; then
+# Real-Plus builds also go to minivmac/, if there is one (disk1.dsk is what
+# Mini vMac boots).
+if [ $TARGET = plus ] && [ -d ../minivmac ]; then
   rm -f ../minivmac/$NAME-2*.dsk ../minivmac/$NAME-2*.image
   cp $FILES ../minivmac/
 fi
