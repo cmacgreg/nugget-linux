@@ -23,6 +23,7 @@ else
 fi
 mkdir -p ~/src
 [ -f ~/src/busybox-$BB_VER.tar.bz2 ] || wget -q -O ~/src/busybox-$BB_VER.tar.bz2 https://busybox.net/downloads/busybox-$BB_VER.tar.bz2
+echo "b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50e47de314  $HOME/src/busybox-$BB_VER.tar.bz2" | sha256sum -c --quiet
 rm -rf $W/busybox$SFX && mkdir -p $W/busybox$SFX && cd $W/busybox$SFX
 tar xf ~/src/busybox-$BB_VER.tar.bz2 && cd busybox-$BB_VER
 # ls: no lstat a name when listing names (the type from readdir does), and

@@ -7,7 +7,7 @@ RUN useradd -m -s /bin/bash build
 USER build
 WORKDIR /home/build
 RUN git clone https://github.com/crosstool-ng/crosstool-ng.git ct-ng-src && cd ct-ng-src && \
-    git checkout $(git describe --tags --abbrev=0) && ./bootstrap && \
+    git checkout crosstool-ng-1.29.0 && ./bootstrap && \
     ./configure --prefix=/home/build/ct-ng && make -j$(nproc) && make install
 # m68k in ct-ng 1.29 forces ARCH_USE_MMU, which hides the FLAT format. Let it be turned off.
 RUN sed -i '/^config ARCH_M68K$/,/^config /s/    select ARCH_USE_MMU/    select ARCH_SUPPORTS_BOTH_MMU\n    select ARCH_DEFAULT_HAS_MMU\n    select ARCH_SUPPORTS_WITH_FLOAT/' \

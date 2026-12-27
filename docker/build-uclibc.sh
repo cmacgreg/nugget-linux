@@ -11,6 +11,7 @@ W=/home/build/work
 NEW=$W/sysroot-bb
 mkdir -p ~/src
 [ -f ~/src/uClibc-ng-$VER.tar.xz ] || wget -q -O ~/src/uClibc-ng-$VER.tar.xz https://downloads.uclibc-ng.org/releases/$VER/uClibc-ng-$VER.tar.xz
+echo "d1ecf65cc2217dd4118a4dafc1abf27c585b5cb578f3bd7991fc640b79643ff2  $HOME/src/uClibc-ng-$VER.tar.xz" | sha256sum -c --quiet
 rm -rf $W/uclibc && mkdir -p $W/uclibc && cd $W/uclibc
 tar xf ~/src/uClibc-ng-$VER.tar.xz && cd uClibc-ng-$VER
 
