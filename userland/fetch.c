@@ -7,6 +7,10 @@
  * file is one read, and the program starts in a fraction of a second (its
  * code runs in place from the ROM disk). (The mtd0 line: "mtd0: 000e8000
  * 000e8000 "ROMfs"": its size, in hex, follows the name.)
+ *
+ * -DPB170: the PowerBook 170's, whose root is an initramfs (in the page
+ * cache, so its size is meminfo's Unevictable) and whose CPU and FPU
+ * /proc/cpuinfo names.
  */
 #include <string.h>
 #include <fcntl.h>
@@ -103,13 +107,44 @@ static int count(const char *dir)
 	return n;
 }
 
+/* the word after "key" in buf, into w (16 bytes), if it's there */
+static void word(const char *buf, const char *key, char *w)
+{
+	const char *p = strstr(buf, key);
+	int i;
+
+	if (!p)
+		return;
+	for (p += strlen(key); *p == ' ' || *p == '\t'; p++)
+		;
+	for (i = 0; i < 15 && *p > ' '; i++)
+		w[i] = *p++;
+	w[i] = 0;
+}
+
+#ifdef PB170
+#define HOST	"Apple PowerBook 170"
+#define NOMMU	"MMU"
+#define DISPLAY	"640x400, 1-bit"
+#define TERM	"fbcon 106x33, 6x12 font"
+#else
+#define HOST	"Apple Macintosh Plus"
+#define NOMMU	"no MMU"
+#define DISPLAY	"512x342, 1-bit, 60 Hz"
+#define TERM	"fbcon 85x31, 6x11 font"
+#endif
+
 int main(void)
 {
-	char mem[1536], cpu[256], mtd[256], bogo[16] = "?", *p;
+	char mem[1536], cpu[256], bogo[16] = "?";
+#ifdef PB170
+	char cpuname[16] = "?", fpuname[16] = "?";
+#else
+	char mtd[256];
+#endif
 	struct utsname u;
 	struct sysinfo si;
 	long up, mt, ma;
-	int i;
 
 	uname(&u);
 	sysinfo(&si);
@@ -121,21 +156,19 @@ int main(void)
 		ma = field(mem, "MemFree:", 10);
 
 	slurp("/proc/cpuinfo", cpu, sizeof(cpu));
-	if ((p = strstr(cpu, "BogoMips:"))) {
-		for (p += 9; *p == ' ' || *p == '\t'; p++)
-			;
-		for (i = 0; i < 15 && *p > ' '; i++)
-			bogo[i] = *p++;
-		bogo[i] = 0;
-	}
-
+	word(cpu, "BogoMips:", bogo);
+#ifdef PB170
+	word(cpu, "CPU:", cpuname);
+	word(cpu, "FPU:", fpuname);
+#else
 	slurp("/proc/mtd", mtd, sizeof(mtd));
+#endif
 
 	put("\n   ______________       root@");
 	put(strcmp(u.nodename, "(none)") ? u.nodename : "macplus");
 	put("\n  |  __________  |      ------------\n"
-	    "  | |          | |      OS: Nugget Linux (no MMU, BusyBox userland)\n"
-	    "  | |  Nugget  | |      Host: Apple Macintosh Plus\n"
+	    "  | |          | |      OS: Nugget Linux (" NOMMU ", BusyBox userland)\n"
+	    "  | |  Nugget  | |      Host: " HOST "\n"
 	    "  | |  >_      | |      Kernel: ");
 	put(u.release);
 	put(" m68k\n  | |__________| |      Uptime: ");
@@ -158,17 +191,30 @@ int main(void)
 	put("\n  |              |      Processes: ");
 	putn(si.procs);
 	put("\n  |      ____  - |      Shell: BusyBox hush\n"
-	    "  |______________|      Display: 512x342, 1-bit, 60 Hz\n"
-	    "   |____________|       Terminal: fbcon 85x31, 6x11 font\n"
-	    "                        CPU: Motorola 68000 @ 7.83 MHz (");
+	    "  |______________|      Display: " DISPLAY "\n"
+	    "   |____________|       Terminal: " TERM "\n"
+	    "                        CPU: Motorola ");
+#ifdef PB170
+	put(cpuname);
+	put(" + ");
+	put(fpuname);
+	put(" @ 25 MHz (");
+#else
+	put("68000 @ 7.83 MHz (");
+#endif
 	put(bogo);
 	put(" BogoMIPS)\n                        Memory: ");
 	putn(mt - ma);
 	put(" KiB / ");
 	putn(mt);
 	put(" KiB\n                        Disk (/): ");
+#ifdef PB170
+	putn(field(mem, "Unevictable:", 10));
+	put(" KiB initramfs, in RAM\n                        Programs: ");
+#else
 	putn(field(mtd, "mtd0:", 16) / 1024);
 	put(" KiB ROMfs, read-only\n                        Programs: ");
+#endif
 	putn(count("/bin") + count("/sbin") + count("/usr/bin") - 1);	/* not busybox */
 	put(" applets\n\n                        \033[7m      \033[0m      \033[7m      \033[0m"
 	    "      \033[7m      \033[0m      \n\n");

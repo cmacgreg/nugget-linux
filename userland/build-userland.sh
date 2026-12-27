@@ -2,13 +2,25 @@
 # Runs in the macplus-build container. Builds a bFLT BusyBox and stages the
 # ROMfs root in ~/work/rootfs (NET=1: ~/work/rootfs-net, with the network
 # applets and files, and ~/work/rootfs-desktop: that plus the desktop).
+# PB170=1: the PowerBook 170's, ELF with the MMU, in ~/work/rootfs-pb170
+# (rootfs-pb170-net with NET=1), from the m68k-pb170-linux toolchain
+# (docker/build-toolchain.sh; LIBC=uclibc, the default, or musl).
 set -e
 BB_VER=1.36.1
-CROSS=m68k-macplus-uclinux-uclibc-
 U=/userland
 W=/home/build/work
-SFX=${NET:+-net}
-FRAGS="$U/busybox-nommu-base.config $U/macplus.frag${NET:+ $U/macplus-net.frag}"
+if [ -n "$PB170" ]; then
+  CROSS=m68k-pb170-linux-${LIBC:-uclibc}-
+  PATH=$(echo /home/build/x-tools/${CROSS%-}/bin):$PATH
+  SFX=-pb170${NET:+-net}
+  FRAGS="$U/busybox-nommu-base.config $U/macplus.frag $U/pb170.frag${NET:+ $U/macplus-net.frag}"
+  # musl has no GNU regex API (re_search), which vi's regex search uses
+  [ "$LIBC" = musl ] && { echo "# CONFIG_FEATURE_VI_REGEX_SEARCH is not set" > $W/musl.frag; FRAGS="$FRAGS $W/musl.frag"; }
+else
+  CROSS=m68k-macplus-uclinux-uclibc-
+  SFX=${NET:+-net}
+  FRAGS="$U/busybox-nommu-base.config $U/macplus.frag${NET:+ $U/macplus-net.frag}"
+fi
 mkdir -p ~/src
 [ -f ~/src/busybox-$BB_VER.tar.bz2 ] || wget -q -O ~/src/busybox-$BB_VER.tar.bz2 https://busybox.net/downloads/busybox-$BB_VER.tar.bz2
 rm -rf $W/busybox$SFX && mkdir -p $W/busybox$SFX && cd $W/busybox$SFX
@@ -19,6 +31,34 @@ patch -s -p1 < $U/busybox-ls.patch
 /src/linux/scripts/kconfig/merge_config.sh -m -Q -O . $FRAGS >/dev/null
 yes "" | make ARCH=m68k CROSS_COMPILE=$CROSS oldconfig >/dev/null
 make ARCH=m68k CROSS_COMPILE=$CROSS -j$(nproc) busybox_unstripped busybox.links 2>&1 | grep -E "error|Error" || true
+R=$W/rootfs$SFX
+if [ -n "$PB170" ]; then
+  file busybox_unstripped | grep -q "ELF 32-bit MSB executable, Motorola m68k" || { file busybox_unstripped; echo "not ELF"; exit 1; }
+  ${CROSS}strip -o busybox busybox_unstripped
+  ls -l busybox
+  ${CROSS}size busybox_unstripped | tail -1 | awk '{print "busybox per-process RAM: " $2 + $3 " bytes (data + bss, before the stack)"}'
+  rm -rf $R && mkdir -p $R/{bin,sbin,etc,proc,dev,root,tmp,mnt}
+  cp busybox $R/bin/busybox
+  while read -r p; do
+    case "$p" in ""|/bin/busybox) continue;; esac
+    mkdir -p "$R${p%/*}"; ln -sf /bin/busybox "$R$p"
+  done < busybox.links
+  ln -sf /bin/busybox $R/sbin/init
+  # The small C programs, static ELF (not fdcopy and nuggetinstall: they
+  # use the Plus floppy driver's ioctls, macplus/floppy.c)
+  for t in fetch askfirst; do
+    ${CROSS}gcc -Os -DPB170 -static -ffunction-sections -fdata-sections -Wl,--gc-sections -s -o $R/bin/$t $U/$t.c
+  done
+  # fdtype (see fdtype.c): a floppy's format, chosen before fdformat
+  ${CROSS}gcc -Os -static -ffunction-sections -fdata-sections -Wl,--gc-sections -s -o $R/bin/fdtype $U/fdtype.c
+  # (evtest has its own system calls and _start, for no C library)
+  ${CROSS}gcc -Os -static -fno-pic -ffreestanding -fno-builtin -nostdlib -s -o $R/bin/evtest $U/evtest.c -lgcc
+  if [ -n "$TOOLS" ]; then
+    for t in $U/tools/*.c; do
+      ${CROSS}gcc -Os -static -s -o $R/bin/$(basename $t .c) $t -lm
+    done
+  fi
+else
 file busybox_unstripped | grep -q BFLT || { file busybox_unstripped; echo "not bFLT"; exit 1; }
 ls -l busybox_unstripped
 # Each process gets one contiguous power-of-two block for data + bss +
@@ -30,7 +70,6 @@ per=$($FLTHDR busybox_unstripped | awk '/Data Start/{ds=strtonum($3)} /BSS End/{
 echo "busybox per-process RAM: $per bytes (data + bss + stack)"
 [ "$per" -le 31744 ] || echo "WARNING: busybox needs a 64 KB block per process now ($per bytes)"
 
-R=$W/rootfs$SFX
 rm -rf $R && mkdir -p $R/{bin,sbin,etc,proc,dev,root,tmp}
 cp busybox_unstripped $R/bin/busybox
 while read -r p; do
@@ -69,17 +108,19 @@ if [ -n "$TOOLS" ]; then
   for t in $U/tools/*.c; do
     # (the thread-free uClibc, as BusyBox: the default one's stdio and
     # threads made a tool need a 64 KB block to start)
-    ${CROSS}gcc --sysroot=/home/build/work/sysroot-bb -Os -m68000 -msep-data -fno-common -Wl,-elf2flt -Wl,-move-rodata -Wl,-u,__mulsi3,-u,__divsi3,-u,__udivsi3,-u,__modsi3,-u,__umodsi3 -o $R/bin/$(basename $t .c) $t
+    ${CROSS}gcc --sysroot=/home/build/work/sysroot-bb -Os -m68000 -msep-data -fno-common -Wl,-elf2flt -Wl,-move-rodata -Wl,-u,__mulsi3,-u,__divsi3,-u,__udivsi3,-u,__modsi3,-u,__umodsi3 -o $R/bin/$(basename $t .c) $t -lm
     rm -f $R/bin/$(basename $t .c).gdb	# elf2flt's debug copy
     $FLTHDR -s 16384 $R/bin/$(basename $t .c) >/dev/null	# stdio needs more than 4 KB
   done
 fi
+fi
 if [ -n "$NET" ]; then
   install -m 755 $U/net-up $R/bin/net-up
-  install -m 755 $U/eth-up $R/bin/eth-up
+  # (eth-up: the EN/SC, on the Plus's SCSI port only)
+  [ -n "$PB170" ] || install -m 755 $U/eth-up $R/bin/eth-up
   # (the root is read-only: net-up and eth-up write the name server here)
   ln -sf /tmp/resolv.conf $R/etc/resolv.conf
-  printf '127.0.0.1\tlocalhost\n10.0.2.15\tmacplus\n' > $R/etc/hosts
+  printf '127.0.0.1\tlocalhost\n10.0.2.15\t%s\n' $([ -n "$PB170" ] && echo pb170 || echo macplus) > $R/etc/hosts
   mkdir -p $R/www/cgi-bin
   install -m 644 $U/www/index.html $R/www/index.html
   install -m 755 $U/www/fetch.cgi $R/www/cgi-bin/fetch
@@ -101,11 +142,18 @@ export HOME=/root
 export PATH=/bin:/sbin:/usr/bin
 export PS1='macplus:\w# '
 PRO
+[ -z "$PB170" ] || sed -i 's/macplus:/pb170:/' $R/etc/profile
+[ -z "$PB170" ] || sed -i 's/on the Macintosh Plus/on the PowerBook 170/' $R/etc/inittab
+# PB170: disks still mounted at a restart, clean
+[ -z "$PB170" ] || echo '::shutdown:/bin/umount -a -r' >> $R/etc/inittab
+# /etc/mtab: for umount -a
+ln -sf /proc/mounts $R/etc/mtab
 echo "rootfs: $(du -sk $R | cut -f1) KB, $(wc -l < busybox.links) applets"
 # The networking set's disk 2: the root above (rootfs-net: no longer a
 # disk of its own) plus Nano-X (desktop/build-desktop.sh), as rootfs-desktop.
-# /etc/disk2 says which kind booted.
-if [ -n "$NET" ]; then
+# /etc/disk2 says which kind booted. (The PB170's disks have the desktop
+# in their one root: below.)
+if [ -n "$NET" ] && [ -z "$PB170" ]; then
   /hfs/build-hfs.sh $R		# Mac (HFS) disks: hmount, hls, hcopy ...
   echo net > $R/etc/disk2
   D=$W/rootfs-desktop
@@ -120,4 +168,12 @@ if [ -n "$NET" ]; then
   sed -i "/Command-\` = Esc/a ::sysinit:/bin/echo 'Type desktop to start the desktop; quit it with Quit Desktop in its triangle menu.'" $D/etc/inittab
   /desktop/build-desktop.sh $D
   echo "rootfs-desktop: $(du -sk $D | cut -f1) KB"
+fi
+if [ -n "$PB170" ]; then
+  # Mac (HFS) disks by command (hmount, hls, hcopy ...): on the set; the single
+  # disk, for 4 MB, has the file manager's
+  [ -z "$NET" ] || CROSS=$CROSS /hfs/build-hfs.sh $R
+  sed -i "/Command-\` = Esc/a ::sysinit:/bin/echo 'Type desktop to start the desktop; quit it with Quit Desktop in its triangle menu.'" $R/etc/inittab
+  CROSS=$CROSS /desktop/build-desktop.sh $R
+  echo "rootfs with the desktop: $(du -sk $R | cut -f1) KB"
 fi

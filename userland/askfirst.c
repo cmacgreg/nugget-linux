@@ -16,7 +16,8 @@ static const char msg[] = "\r\nNugget Linux: press Enter for a shell.\r\n";
 
 int main(void)
 {
-	char c;
+	unsigned char c;
+	int clean = 1;
 
 	write(1, msg, sizeof(msg) - 1);
 	for (;;) {
@@ -24,8 +25,17 @@ int main(void)
 			sleep(5);	/* (no port: init starts us again) */
 			return 1;
 		}
-		if (c == '\n' || c == '\r')
-			break;
+		if (c == '\n' || c == '\r') {
+			if (clean)
+				break;
+			clean = 1;
+			continue;
+		}
+		/* Only a typed line, not binary: after slip off the other
+		 * end may still send SLIP frames (0xc0 at each end), and a
+		 * \r in one gave a root shell the rest as commands */
+		if (c >= 0x80 || (c < 0x20 && c != '\t'))
+			clean = 0;
 	}
 	/* "-sh": a login shell, as init's "-/bin/sh" makes it */
 	execl("/bin/sh", "-sh", (char *)0);
