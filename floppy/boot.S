@@ -24,13 +24,13 @@ payload_len:
 	cmpi.l	#0x400000,0x108		| MemTop
 	bhs.s	2f
 	movea.l	0x824,%a1		| ScrnBase
-	adda.w	#(240*64 + (64 - MSG_BYTES) / 2),%a1
+	adda.w	#(240*ROWBYTES + (ROWBYTES - MSG_BYTES) / 2),%a1
 	lea	msg_bitmap(%pc),%a0
 	move.w	#MSG_ROWS-1,%d1
 6:	move.w	#MSG_BYTES-1,%d2
 7:	move.b	(%a0)+,(%a1)+
 	dbra	%d2,7b
-	adda.w	#(64 - MSG_BYTES),%a1
+	adda.w	#(ROWBYTES - MSG_BYTES),%a1
 	dbra	%d1,6b
 3:	bra.s	3b
 2:
@@ -61,18 +61,18 @@ ok:
 fail:
 	move.w	%d0,%d3
 	movea.l	0x824,%a0		| ScrnBase
-	move.w	#(64*16/4)-1,%d1
+	move.w	#(ROWBYTES*16/4)-1,%d1
 4:	not.l	(%a0)+
 	dbra	%d1,4b
 	movea.l	0x824,%a1
-	adda.w	#(22*64 + 28),%a1	| even: long writes
+	adda.w	#(22*ROWBYTES + ROWBYTES/2 - 4),%a1	| even: long writes
 	moveq	#11,%d1			| white box: 12 rows of 8 bytes
 10:	clr.l	(%a1)
 	clr.l	4(%a1)
-	adda.w	#64,%a1
+	adda.w	#ROWBYTES,%a1
 	dbra	%d1,10b
 	movea.l	0x824,%a1
-	adda.w	#(24*64 + 30),%a1
+	adda.w	#(24*ROWBYTES + ROWBYTES/2 - 2),%a1
 	moveq	#3,%d2			| 4 digits, most significant first
 8:	rol.w	#4,%d3
 	move.w	%d3,%d1
@@ -82,9 +82,9 @@ fail:
 	adda.w	%d1,%a0
 	moveq	#7,%d4
 9:	move.b	(%a0)+,(%a1)
-	adda.w	#64,%a1
+	adda.w	#ROWBYTES,%a1
 	dbra	%d4,9b
-	suba.w	#(8*64 - 1),%a1		| next column
+	suba.w	#(8*ROWBYTES - 1),%a1		| next column
 	dbra	%d2,8b
 5:	bra.s	5b
 

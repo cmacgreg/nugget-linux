@@ -14,6 +14,16 @@
  * (stage 2 and the start of the kernel) and any of several disk 2s, each
  * with the rest of the kernel and a ROMfs of its own (networking, desktop):
  * which disk 2 you insert picks the system. Disk 2's header gives its length.
+ *
+ * PB170 (built with -DPB170): a 68030 with Mac OS's MMU on and the mainline
+ * CONFIG_MAC kernel. The image is the kernel (from 0x1000 to the end of its
+ * last section, the BSS in it as zeros: on m68k init comes after the BSS)
+ * and a cpio of the root, each a gzip stream, then three numbers (build.sh).
+ * We unpack the kernel; the root is its initrd as it is. Before taking over,
+ * stage 2 asks Mac OS what the machine is (Gestalt, the main screen's
+ * GDevice, low memory) for the bootinfo the kernel reads at _end; then it
+ * turns the MMU and the data cache off and runs on physical addresses,
+ * which Mac OS's 24-bit tables map one to one below 16 MB.
  */
 #include "layout.h"
 
@@ -91,9 +101,23 @@ struct s2_header s2_header = { .magic = "MacPlusLinuxBoot" };
 
 void stage2_main(void);
 
+#define S2_STR_(x)	#x
+#define S2_STR(x)	S2_STR_(x)
+
+/*
+ * PB170: its ROM boots with the stack at half of RAM (A7 about 0x200700,
+ * 0x300700, 0x400700 at 4, 6 and 8 MB, read in MAME), which at 6 MB (or
+ * with a big enough image at 4 MB) is where the compressed data goes:
+ * the first read over it crashes Mac OS. So run on our own stack from
+ * the start (stage 2 never returns to the boot blocks); Mac OS's
+ * interrupts use it too until take_over.
+ */
 __asm__(".section .entry,\"ax\"\n"
 	".globl s2_entry\n"
 	"s2_entry:\n"
+#ifdef PB170
+	"	move.l	#" S2_STR(STACK_TOP) ",%sp\n"
+#endif
 	"	jmp	stage2_main\n"
 	".text\n");
 
@@ -165,13 +189,14 @@ static void eject(short drive)
 
 #define TICKS	(*(volatile u32 *)0x16A)	/* 60 Hz, from the VBL interrupt */
 
-/* ---- screen ---- */
+/* ---- screen (SCREEN_W, SCREEN_H and ROWBYTES are in layout.h) ---- */
 #define SCREEN		((volatile u8 *)*(volatile u32 *)0x824)	/* ScrnBase */
-#define ROWBYTES	64
-#define BAR_Y		200
+#define ICON_X		((SCREEN_W / 2 - 16) / 8)	/* in bytes; Plus: pixel 240 */
+#define ICON_Y		(SCREEN_H / 2 - 26)		/* Plus: 145 */
+#define BAR_Y		(ICON_Y + 55)
 #define BAR_H		12
-#define BAR_X0		8	/* in bytes: pixels 64..447 */
-#define BAR_X1		56
+#define BAR_X0		(ROWBYTES / 8)		/* in bytes; Plus: pixels 64..447 */
+#define BAR_X1		(ROWBYTES - BAR_X0)
 
 static void hline_bytes(int y, int x0, int x1, u8 v)
 {
@@ -197,12 +222,10 @@ static void bar_frame(void)
 
 /*
  * Our icon over the ROM's Happy Mac, which sits in the 32x32 box at
- * (240,145). The desktop pattern repeats every 2 rows, so the rows 32 above
- * supply the background around the icon's outline.
+ * (ICON_X, ICON_Y). The desktop pattern repeats every 2 rows, so the rows
+ * 32 above supply the background around the icon's outline.
  */
 #include "icon.h"
-#define ICON_X		30	/* in bytes: pixel 240 */
-#define ICON_Y		145
 
 static void draw_icon(void)
 {
@@ -237,7 +260,7 @@ static void bar_fill(u32 num, u32 den, u8 pattern)
 /* Messages in the kernel's 8x8 font, doubled to 16x16, in a white box. */
 #include "../src/linux/lib/fonts/font_8x8.c"
 
-#define MSG_Y	228
+#define MSG_Y	(ICON_Y + 83)
 
 static u16 doubled(u8 b)
 {
@@ -295,6 +318,183 @@ static void unpack_error(const char *x)
 	message(buf);
 	halt_with(0x55);
 }
+
+#ifdef PB170
+/* ---- what the machine is, for the kernel's bootinfo ---- */
+static short gestalt(u32 selector, u32 *response)
+{
+	register u32 d0 __asm__("d0") = selector;
+	register u32 a0 __asm__("a0");
+
+	__asm__ __volatile__(".short 0xA1AD"	/* _Gestalt */
+			     : "+r"(d0), "=r"(a0)
+			     :
+			     : "d1", "d2", "a1", "memory", "cc");
+	*response = a0;
+	return d0;
+}
+
+/* <asm/bootinfo.h>, <asm/bootinfo-mac.h> (uapi) */
+#define BI_LAST		0x0000
+#define BI_MACHTYPE	0x0001
+#define BI_CPUTYPE	0x0002
+#define BI_FPUTYPE	0x0003
+#define BI_MMUTYPE	0x0004
+#define BI_MEMCHUNK	0x0005
+#define BI_RAMDISK	0x0006
+#define BI_MAC_MODEL	0x8000
+#define BI_MAC_VADDR	0x8001
+#define BI_MAC_VDEPTH	0x8002
+#define BI_MAC_VROW	0x8003
+#define BI_MAC_VDIM	0x8004
+#define BI_MAC_VLOGICAL	0x8005
+#define BI_MAC_SCCBASE	0x8006
+#define BI_MAC_MEMSIZE	0x8009
+#define BI_MAC_ROMBASE	0x800b
+#define MACH_MAC	3
+#define CPU_68030	2
+#define FPU_68881	1
+#define FPU_68882	2
+#define MMU_68030	2
+
+static u32 bootinfo[48];	/* records, built here, copied to _end */
+static u32 bi_words;
+
+static void bi_rec(u16 tag, u32 a, u32 b, int n)
+{
+	u16 *h = (u16 *)&bootinfo[bi_words];
+
+	h[0] = tag;
+	h[1] = 4 + 4 * n;	/* size, header included */
+	bootinfo[bi_words + 1] = a;
+	if (n > 1)
+		bootinfo[bi_words + 2] = b;
+	bi_words += 1 + n;
+}
+
+static u32 memtop;		/* RAM is [0, MemTop) */
+
+/*
+ * Chicago 12 from the ROM (FONT 12), for the desktop, whose programs can't
+ * read the ROM: the MMU. This ROM's resources are a list, seen in the ROM
+ * itself: at 0x1A the offset of the first one's offset; in each, at 8 the
+ * next's, at 12 its data's, at 16 its type and at 20 its ID.
+ */
+static u32 font_len;
+
+static void rom_chicago(void)
+{
+	const u8 *rom = *(const u8 **)0x2AE, *f;	/* ROMBase */
+	u32 a = *(const u32 *)(rom + 0x1A);
+	int n;
+
+	for (n = 0; n < 500; n++) {
+		if (a < 0x100 || a > 0xFFF00 || (a & 1))
+			return;
+		if (!n) {
+			a = *(const u32 *)(rom + a);
+			continue;
+		}
+		if (*(const u32 *)(rom + a + 16) == 0x464F4E54 &&	/* 'FONT' */
+		    *(const u16 *)(rom + a + 20) == 12)
+			break;
+		a = *(const u32 *)(rom + a + 8);
+	}
+	if (n == 500)
+		return;
+	a = *(const u32 *)(rom + a + 12);
+	if (a > 0xFFF00 || (a & 1))
+		return;
+	f = rom + a;
+	/* its header, the strike (row words x height), two tables */
+	font_len = 26 + *(const u16 *)(f + 24) * 2 * *(const u16 *)(f + 14) +
+		   4 * (*(const u16 *)(f + 4) - *(const u16 *)(f + 2) + 3);
+	if (font_len > FONT_MAX)
+		font_len = 0;
+	memcpy((void *)FONT_BUF, f, font_len);
+}
+
+static u8 *put_hex(u8 *p, u32 v)
+{
+	int i;
+
+	for (i = 28; i >= 0; i -= 4)
+		*p++ = "0123456789ABCDEF"[v >> i & 15];
+	return p;
+}
+
+/*
+ * After the root, whose stream ends at p, a cpio of one file: /etc/chicago.
+ * Returns where it ends. (The kernel unpacks one after the other; a cpio
+ * starts at a multiple of 4 from the first.)
+ */
+static u8 *add_chicago(const u8 *root, u8 *p)
+{
+	static const u32 field[13] = { 1, 0100644, 0, 0, 1, 0, 0, 0, 0, 0, 0, 12, 0 };
+	int i;
+
+	if (!font_len)
+		return p;
+	while ((p - root) & 3)
+		*p++ = 0;
+	memcpy(p, "070701", 6);
+	p += 6;
+	for (i = 0; i < 13; i++)
+		p = put_hex(p, i == 6 ? font_len : field[i]);
+	memcpy(p, "etc/chicago\0\0", 14);	/* 110 + 14: a multiple of 4 */
+	p += 14;
+	memcpy(p, (void *)FONT_BUF, font_len);
+	return p + font_len;
+}
+
+/* While Mac OS still runs: everything the kernel needs to know. */
+static void machine_info(void)
+{
+	u32 mach, proc, fpu, v;
+	u32 vaddr = *(volatile u32 *)0x824;	/* ScrnBase */
+	u32 vrow = ROWBYTES, vdim = SCREEN_H << 16 | SCREEN_W, vdepth = 1;
+	u8 **main_dev = *(u8 ***)0x8A4;		/* MainDevice: GDHandle */
+
+	if (gestalt(0x6D616368, &mach) || gestalt(0x70726F63, &proc)) {	/* 'mach' 'proc' */
+		message("NO GESTALT");
+		halt_with(0xF0);
+	}
+	if (proc != 4) {			/* gestalt68030 */
+		message("NEEDS A 68030");
+		halt_with(0xF0);
+	}
+	if (gestalt(0x66707520, &fpu))		/* 'fpu ' */
+		fpu = 0;
+	memtop = *(volatile u32 *)0x108;	/* MemTop */
+
+	/* The main screen's PixMap: GDevice.gdPMap (offset 22), a handle */
+	if (main_dev && *main_dev) {
+		u8 *pm = **(u8 ***)(*main_dev + 22);
+
+		vaddr = *(u32 *)pm;				/* baseAddr */
+		vrow = *(u16 *)(pm + 4) & 0x3FFF;		/* rowBytes */
+		v = *(u32 *)(pm + 10);				/* bounds bottom, right */
+		vdim = v - *(u32 *)(pm + 6);			/* minus top, left */
+		vdepth = *(u16 *)(pm + 32);			/* pixelSize */
+	}
+
+	bi_rec(BI_MACHTYPE, MACH_MAC, 0, 1);
+	bi_rec(BI_CPUTYPE, CPU_68030, 0, 1);
+	bi_rec(BI_FPUTYPE, fpu == 1 ? FPU_68881 : fpu == 2 ? FPU_68882 : 0, 0, 1);
+	bi_rec(BI_MMUTYPE, MMU_68030, 0, 1);
+	bi_rec(BI_MEMCHUNK, 0, memtop, 2);
+	bi_rec(BI_MAC_MODEL, mach, 0, 1);
+	bi_rec(BI_MAC_VADDR, vaddr, 0, 1);
+	bi_rec(BI_MAC_VDEPTH, vdepth, 0, 1);
+	bi_rec(BI_MAC_VROW, vrow, 0, 1);
+	bi_rec(BI_MAC_VDIM, vdim, 0, 1);
+	bi_rec(BI_MAC_VLOGICAL, vaddr, 0, 1);
+	bi_rec(BI_MAC_SCCBASE, *(volatile u32 *)0x1D8, 0, 1);	/* SCCRd */
+	bi_rec(BI_MAC_MEMSIZE, memtop >> 20, 0, 1);
+	bi_rec(BI_MAC_ROMBASE, *(volatile u32 *)0x2AE, 0, 1);	/* ROMBase */
+	/* BI_RAMDISK and BI_LAST are added once the root is unpacked */
+}
+#endif
 
 /* ---- main ---- */
 #define CHUNK	(9 * 1024)	/* 18 sectors: an inner track is 12, outer 8-12 */
@@ -425,6 +625,10 @@ void stage2_main(void)
 		read_part(d, comp + len1, s2_header.part2_off + D2_HDR_SIZE, len2);
 	}
 
+#ifdef PB170
+	machine_info();
+	rom_chicago();
+#endif
 	take_over(comp, total);
 }
 
@@ -489,12 +693,17 @@ static void gunzip_all(const u8 *in, u32 len, u8 *out, u32 out_total)
 static const u8 *unpack_in;
 static u32 unpack_len;
 
+static u32 be32(const u8 *p)
+{
+	return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+}
+
+#ifndef PB170
 /* On our own stack (see take_over): unpack the image and start Linux. */
 static void __attribute__((__noreturn__, __noinline__, __used__)) unpack_and_start(void)
 {
 	/* The streams end with their total size, big endian. */
-	const u8 *e = unpack_in + unpack_len - 4;
-	u32 size = (u32)e[0] << 24 | e[1] << 16 | e[2] << 8 | e[3];
+	u32 size = be32(unpack_in + unpack_len - 4);
 
 	if (KERNEL_ADDR + size > (u32)unpack_in + unpack_len)
 		halt_with(0xCC);	/* can't fit below its input */
@@ -504,15 +713,63 @@ static void __attribute__((__noreturn__, __noinline__, __used__)) unpack_and_sta
 	__asm__ __volatile__("jmp (%0)" : : "a"(KERNEL_ADDR));
 	__builtin_unreachable();
 }
+#else
+static const u32 zero;
+
+static void __attribute__((__noreturn__, __noinline__, __used__)) unpack_and_start(void)
+{
+	/* After the streams: the length of the kernel's, its _end, its size. */
+	const u8 *e = unpack_in + unpack_len - 12;
+	const u8 *root = unpack_in + be32(e);
+	u32 kernel_end = be32(e + 4), size = be32(e + 8);
+	const u8 *end;
+
+	/*
+	 * Mac OS's MMU off: from here on physical addresses, which its tables
+	 * mapped one to one. Data cache off, instruction cache on (stage 2
+	 * isn't overwritten; the cache is cleared before the jump).
+	 */
+	__asm__ __volatile__("pmove	%0,%%tc\n\t"
+			     "pmove	%0,%%tt0\n\t"
+			     "pmove	%0,%%tt1\n\t"
+			     "pflusha\n\t"
+			     "movec	%1,%%cacr"
+			     : : "m"(zero), "d"(0x0809) : "memory");
+	message("UNPACKING");
+	gunzip_all(unpack_in, root - unpack_in, (u8 *)KERNEL_ADDR, size);
+	/*
+	 * The root stays where it was read, for the kernel to unpack: with it
+	 * unpacked here there were two copies in RAM for a while, and 4 MB
+	 * hadn't room. The BSS (head.S doesn't clear it), the bootinfo and
+	 * head.S's first page tables must end below it.
+	 */
+	if (kernel_end + ROOT_GAP > (u32)root)
+		halt_with(0xCC);
+	memset((u8 *)KERNEL_ADDR + size, 0, kernel_end - KERNEL_ADDR - size);
+	/* (over the three numbers and the heap, both done with) */
+	end = add_chicago(root, (u8 *)e);
+	bi_rec(BI_RAMDISK, (u32)root, end - root, 2);
+	bootinfo[bi_words] = BI_LAST << 16;
+	memcpy((void *)kernel_end, bootinfo, 4 * (bi_words + 1));
+	message("STARTING LINUX");
+	/* Caches off and cleared; head.S expects them so */
+	__asm__ __volatile__("movec	%0,%%cacr\n\t"
+			     "jmp	(%1)"
+			     : : "d"(0x0808), "a"(KERNEL_ADDR));
+	__builtin_unreachable();
+}
+#endif
 
 static void __attribute__((noreturn)) take_over(u8 *comp, u32 comp_len)
 {
 	unpack_in = comp;
 	unpack_len = comp_len;
 
+#ifndef PB170
 	/* Stop the VIA and SCC from interrupting once Linux lowers the mask. */
 	*(volatile u8 *)(0xEFE1FE + (14 << 9)) = 0x7f;	/* VIA IER: all off */
 	*(volatile u8 *)(0xEFE1FE + (13 << 9)) = 0x7f;	/* VIA IFR: clear */
+#endif
 
 	/*
 	 * No more Mac OS from here on: its low memory is about to be

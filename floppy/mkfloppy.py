@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the 800K Mac floppies that boot straight into our loader.
+"""Build the Mac floppies (800K; 1440K for the PB170) that boot straight into our loader.
 
 Each disk is a valid (nearly empty) HFS volume, because the Plus ROM mounts
 the volume before it runs the boot blocks. Disk 1 holds one file, "Linux",
@@ -18,7 +18,7 @@ disk 2 header has the build id, its length and a name for messages.
 
   mkfloppy.py --header SYSTEM6.image --boot boot.bin --stage2 stage2.bin
               --stream NAME,KIND,FILE [--stream ...] --out disk.dsk
-              [--split BYTES]
+              [--split BYTES] [--size 800|1440]
   writes disk.dsk + disk.image (DiskCopy 4.2), and disk-2.dsk (one stream)
   or disk-2-NAME.dsk (several) + .image when a disk 2 is needed. --split
   caps part 1, to test two disks.
@@ -31,7 +31,8 @@ import zlib
 
 import machfs
 
-DISK = 819200
+DISK = 819200                # --size 1440: 1474560 (an HD disk, read by a SuperDrive)
+DC42_FORMAT = {819200: 1, 1474560: 3}   # DiskCopy 4.2 diskFormat: 800K GCR, 1440K MFM
 BB_CODE = 0x8A               # boot code offset (bbEntry is bra.w to here)
 STAGE2_SIZE = 0x4000
 MAGIC = b'MacPlusLinuxBoot'  # first 16 bytes of the disk 1 payload
@@ -41,13 +42,13 @@ S2_PART2_OFF, S2_PART2_LEN, S2_BUILD_ID = 28, 32, 36   # layout.h
 
 
 def dc42(data, name):
-    """Wrap an 800K raw image in a DiskCopy 4.2 header."""
+    """Wrap a raw image in a DiskCopy 4.2 header."""
     ck = 0
     for i in range(0, len(data), 2):
         ck = (ck + ((data[i] << 8) | data[i + 1])) & 0xffffffff
         ck = ((ck >> 1) | (ck << 31)) & 0xffffffff
     hdr = bytes([len(name)]) + name.ljust(63, b'\0')
-    hdr += struct.pack('>IIIIBBH', len(data), 0, ck, 0, 1, 0x22, 0x0100)
+    hdr += struct.pack('>IIIIBBH', len(data), 0, ck, 0, DC42_FORMAT[len(data)], 0x22, 0x0100)
     return hdr + data
 
 
@@ -63,7 +64,7 @@ def hfs(name, data):
 
 
 def volume(name, data):
-    """An 800K HFS volume holding one file; returns (disk, data offset)."""
+    """An HFS volume holding one file; returns (disk, data offset)."""
     disk = hfs(name, data)
     off = disk.find(data[:16])
     assert off > 0 and off % 512 == 0, 'data not found or not block aligned'
@@ -80,7 +81,7 @@ def fits(name, n):
 
 
 def capacity(name):
-    """Largest single-file size an 800K volume called name can hold."""
+    """Largest single-file size a volume called name can hold."""
     lo, hi = 0, DISK
     while hi - lo > 1:
         mid = (lo + hi) // 2
@@ -103,11 +104,15 @@ def main():
                     help='NAME,KIND,FILE: a compressed image (KIND names its disk 2)')
     ap.add_argument('--out', required=True, help='disk 1 .dsk path')
     ap.add_argument('--split', type=int, help='at most this many compressed bytes on disk 1')
+    ap.add_argument('--size', type=int, choices=(800, 1440), default=800, help='disk size in KB')
     a = ap.parse_args()
     assert a.out.endswith('.dsk')
+    global DISK
+    DISK = a.size * 1024
 
     src = open(a.header, 'rb').read()
-    off = 84 if len(src) >= DISK + 84 else 0   # DiskCopy 4.2 (with or without tags)
+    # DiskCopy 4.2 (its header ends with 0x0100 at offset 82), or raw
+    off = 84 if len(src) > 84 and src[82:84] == b'\x01\x00' else 0
     hdr = bytearray(src[off:off + BB_CODE])
     assert hdr[:2] == b'LK', 'no LK boot block signature in header source'
     # The Plus ROM only calls the boot block code (jsr 2(a6)) when the high

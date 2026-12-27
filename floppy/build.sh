@@ -5,20 +5,31 @@
 # gzip stream, the ROMfs's, then their total size (4 bytes, big endian).
 # The kernel is the same in every image, so it's compressed once and every
 # stream starts with the same bytes (what lets them share a disk 1).
+# PB170=1: the PowerBook 170 loader, and each FILE is a root cpio
+# (docker/mkcpio.sh) to go with the kernel in kbuild-pb170 (kbuild-pb170-net
+# with NET=1); the stream is the kernel's gzip stream (its image from
+# 0x1000), the cpio's, then the length of the first, the kernel's _end and
+# its unpacked size (4 bytes each, big endian).
 set -e
 cd /floppy
 P=m68k-macplus-uclinux-uclibc-
 K=/src/linux
-KO=/home/build/work/kbuild${NET:+-net}
+if [ -n "$PB170" ]; then
+  KO=/home/build/work/kbuild-pb170${NET:+-net}
+  CPU=-m68030; DEFS=-DPB170
+else
+  KO=/home/build/work/kbuild${NET:+-net}
+  CPU=-m68000; DEFS=
+fi
 B=/floppy/build
 mkdir -p /tmp/fl $B
 rm -f $B/stream-*.bin
 
-${P}gcc -m68000 -c -o /tmp/fl/boot.o boot.S
+${P}gcc $CPU $DEFS -c -o /tmp/fl/boot.o boot.S
 ${P}ld -Ttext=0 --oformat binary -o boot.bin /tmp/fl/boot.o
 echo "boot.bin: $(stat -c %s boot.bin) bytes (max $((1024 - 0x8A)))"
 
-${P}gcc -m68000 -mno-sep-data -std=gnu11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic \
+${P}gcc $CPU $DEFS -mno-sep-data -std=gnu11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic \
   -mstrict-align -fno-store-merging -fno-asynchronous-unwind-tables \
   -D__KERNEL__ -I$K/include -I$K/arch/m68k/include -I$KO/include -I$KO/arch/m68k/include/generated \
   -I$K/include/uapi -I$K/arch/m68k/include/uapi -I$KO/arch/m68k/include/generated/uapi \
@@ -35,6 +46,24 @@ echo "stage2: $s2 bytes, ends at 0x$end (limit 0x3C4000)"
 gz() { zopfli --gzip -i${ZOPFLI_ITER:-15} -c "$1"; }
 be32() { printf "$(printf '\\%03o' $(($1 >> 24 & 255)) $(($1 >> 16 & 255)) $(($1 >> 8 & 255)) $(($1 & 255)))"; }
 klen=$(( 0x$(${P}nm $KO/vmlinux | awk '/ __bss_start$/{print $1}') - 0x1000 ))
+if [ -n "$PB170" ]; then
+  # (the ELF kernel: Debian's binutils)
+  X=m68k-linux-gnu-
+  # (its init sections follow the BSS, which is zeros in this image)
+  kend=0x$(${X}nm $KO/vmlinux | awk '/ _end$/{print $1}')
+  ${X}objcopy -O binary $KO/vmlinux /tmp/fl/kernel.bin
+  klen=$(stat -c %s /tmp/fl/kernel.bin)
+  [ $((0x1000 + klen)) -le $((kend)) ] || { echo "kernel.bin: $klen bytes, past _end $kend"; exit 1; }
+  gz /tmp/fl/kernel.bin > /tmp/fl/kernel.gz
+  for spec in "$@"; do
+    name=${spec%%=*}; cpio=${spec#*=}
+    gz $cpio > /tmp/fl/root.gz
+    { cat /tmp/fl/kernel.gz /tmp/fl/root.gz
+      be32 $(stat -c %s /tmp/fl/kernel.gz); be32 $((kend)); be32 $klen; } > $B/stream-$name.bin
+    echo "image $name: kernel $klen -> $(stat -c %s /tmp/fl/kernel.gz), root $(stat -c %s $cpio) -> $(stat -c %s /tmp/fl/root.gz) bytes, _end $kend"
+  done
+  exit 0
+fi
 first=
 for spec in "$@"; do
   name=${spec%%=*}; img=${spec#*=}

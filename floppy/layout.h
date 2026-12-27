@@ -16,6 +16,30 @@
 #define STAGE2_ADDR	0x3C0000	/* stage 2, 16 KB */
 #define STAGE2_SIZE	0x4000		/* payload bytes [0, 16 KB) are stage 2 */
 #define STACK_TOP	0x3E0000	/* stage 2 stack once interrupts are off */
+/*
+ * PB170: the least room between the kernel's _end and the compressed root:
+ * the bootinfo and head.S's first page tables go there (4 KB past _end at
+ * 4 MB, read in MAME: this is plenty).
+ */
+#define ROOT_GAP	0x10000
+/* PB170: the ROM's Chicago waits here, between stage 2 and its stack */
+#define FONT_BUF	0x3C8000
+#define FONT_MAX	0x2000
+
+/*
+ * The screen when the boot blocks run, 1 bit per pixel. The ROM draws the
+ * Happy Mac at (width/2 - 16, height/2 - 26) on both (measured in MAME), and
+ * the loader draws over it. PB170 (and other 68030 PowerBooks with the same
+ * screen): the layout above holds too, its screen isn't in main RAM.
+ */
+#ifdef PB170
+#define SCREEN_W	640
+#define SCREEN_H	400
+#else
+#define SCREEN_W	512
+#define SCREEN_H	342
+#endif
+#define ROWBYTES	(SCREEN_W / 8)
 
 /* Header at the start of stage 2 (= start of the disk 1 payload). */
 #define S2_MAGIC	0		/* "MacPlusLinuxBoot", 16 bytes */
