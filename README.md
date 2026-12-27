@@ -4,6 +4,9 @@ Mainline Linux on a stock Macintosh Plus: a 68000 at 7.83 MHz with no MMU,
 4 MB of RAM, booting from 800K floppies. It has a shell, networking and a
 small desktop with a mashup of Mac, Lisa and NeXT styling.
 
+This branch, `v0.5-pb170`, is Nugget Linux 0.5 for one more Mac: the
+[PowerBook 170](#the-powerbook-170).
+
 ![Nugget Linux](nugget-penguin.png)
 
 ## What you need
@@ -57,6 +60,37 @@ source has Landmine in its place.
 
 See [desktop/README.md](desktop/README.md) for how the desktop works.
 
+## The PowerBook 170
+
+The same system on a 68030 at 25 MHz with an MMU, on 1440K floppies:
+
+| Disks | RAM | What you get |
+|---|---|---|
+| `linux-pb170.dsk` | 4 MB | One 1440K floppy: the shell and the desktop, at 640x400. No networking. |
+| `linux-pb170-set.dsk` + `linux-pb170-set-2.dsk` | 6 MB | Two 1440K floppies: networking and the internal disk too. Boot disk 1; it asks for disk 2. |
+
+Type `desktop` at the shell to start the desktop. What works:
+
+- the keyboard, the trackball, the brightness slider and the console's bell
+- the floppy drive: reads, writes and formats 1440K, 720K, 800K and 400K disks.
+  The desktop reads and writes Mac floppies. At the shell,
+  `fdtype 1440 && fdformat /dev/fd0` formats one and `eject /dev/fd0` ejects it
+- a shell on the modem port (9600)
+- Nugget's own programs for the Plus (bFLT) as well as ELF ones
+
+On the two-disk set also:
+
+- SLIP on the printer port: `net-up 57600`, or Network on the desktop. A cable
+  with three wires will do
+- the internal SCSI disk, with Mac (HFS) and ext2 partitions:
+  `mount -t hfs -o ro /dev/sda2 /mnt`
+- Mac floppies at the shell: `hformat -l Name /dev/fd0`, `hmount`, `hcopy` ...
+
+Not here: Ethernet (the EN/SC and its `eth-up` are for the Plus), Floppy Saver
+and NuggetInstall (they use the Plus's floppy driver), and FrogSurf (its source
+isn't public; `wget` fetches pages). Chicago is the
+PowerBook's own: the loader copies it out of the ROM.
+
 ## Building
 
 The build runs in Docker. On macOS the Linux kernel tree needs a
@@ -75,11 +109,13 @@ toolchain's `run`.
    docker run --rm -v macplus-xtools:/home/build/x-tools -v macplus-work:/home/build/work \
      -v $PWD/docker:/scripts macplus-build /scripts/build-toolchain.sh
    ```
+   For the PowerBook 170, run it again with `-e PB170=1`: an ELF toolchain,
+   m68k Linux with an MMU for the 68030 and its 68882, and uClibc-ng. Its
+   kernel is built with the image's Debian `m68k-linux-gnu` gcc.
 2. Get the third-party sources into the places the build expects, and apply
    our patches:
-   - `src/linux`: [crmaykish/mackerel-linux](https://github.com/crmaykish/mackerel-linux)
-     at commit `4fa7985a3` (Linux 7.3.5), plus
-     `patches/linux-7.3.5-macplus.patch`
+   - `src/linux`: mainline Linux at tag `v7.4-rc7`, plus
+     `patches/linux-7.4-macplus.patch`
    - `desktop/microwindows`: [ghaerr/microwindows](https://github.com/ghaerr/microwindows)
      at `3b20527`, plus `desktop/microwindows.patch`
    - `hfs/hfsutils-3.2.6`: hfsutils 3.2.6 (see [hfs/README.md](hfs/README.md)),
@@ -94,12 +130,13 @@ toolchain's `run`.
    ```
    `./make-floppy.sh mame [set]` builds the same disks for the MAME emulator,
    whose serial clock differs. The `mame/` directory has the test scripts.
+   `./make-floppy.sh pb170 [set]` builds the PowerBook 170's.
 
 ## Where things are
 
 | Directory | What's in it |
 |---|---|
-| `patches/` | The kernel changes: the Mac Plus platform, the floppy (IWM), serial, SCSI Ethernet, keyboard, mouse and framebuffer drivers |
+| `patches/` | The kernel changes: the Mac Plus platform, the floppy (IWM), serial, SCSI Ethernet, keyboard, mouse and framebuffer drivers; for the PowerBook 170, the floppy (SWIM), SCSI, serial, power manager and console |
 | `floppy/` | The boot blocks, the second-stage loader, and the disk image writer |
 | `userland/` | The BusyBox configuration and patches, and our own commands (`nuggetinstall`, `eth-up`, `fetch` ...) |
 | `desktop/` | The desktop: our apps and our changes to Microwindows |
