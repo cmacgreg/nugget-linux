@@ -94,7 +94,7 @@ PowerBook's own: the loader copies it out of the ROM.
 ## Building
 
 The build runs in Docker; besides that it needs bash and Python 3 (with
-venv), and about 10 GB of disk. On macOS the Linux kernel tree needs a
+venv), and about 25 GB of disk. On macOS the Linux kernel tree needs a
 case-sensitive volume.
 
 Rootless Podman works too: the scripts use it where there's no `docker`
