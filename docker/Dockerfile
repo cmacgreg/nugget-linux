@@ -17,10 +17,12 @@ ENV PATH=/home/build/ct-ng/bin:/home/build/x-tools/m68k-macplus-uclinux-uclibc/b
 USER root
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-m68k-linux-gnu binutils-m68k-linux-gnu && rm -rf /var/lib/apt/lists/*
 USER build
-# GCC's m68k port rejects --with-float; --with-cpu=68000 already means soft float.
-RUN sed -i 's|            CT_ARCH_WITH_FLOAT="--with-float=soft"|            [ "${CT_ARCH}" = m68k ] \|\| CT_ARCH_WITH_FLOAT="--with-float=soft"|' \
+# GCC's m68k port rejects --with-float; --with-cpu=68000 already means soft
+# float, and --with-cpu=68030 (the PowerBook 170's) the 68881/68882.
+RUN sed -i -e 's|            CT_ARCH_WITH_FLOAT="--with-float=soft"|            [ "${CT_ARCH}" = m68k ] \|\| CT_ARCH_WITH_FLOAT="--with-float=soft"|' \
+    -e 's|            CT_ARCH_WITH_FLOAT="--with-float=hard"|            [ "${CT_ARCH}" = m68k ] \|\| CT_ARCH_WITH_FLOAT="--with-float=hard"|' \
     /home/build/ct-ng/share/crosstool-ng/scripts/functions && \
-    grep -n 'with-float=soft' /home/build/ct-ng/share/crosstool-ng/scripts/functions
+    grep -n 'with-float=\(soft\|hard\)' /home/build/ct-ng/share/crosstool-ng/scripts/functions
 # Build uClibc as FLAT_SEP_DATA (-msep-data, data via a5) so programs can run in place
 # from the ROMfs; DOPIC off, sep-data replaces it.
 RUN sed -i 's|            y,,) CT_KconfigEnableOption "UCLIBC_FORMAT_FLAT" "${dst}";;|            y,,) CT_KconfigEnableOption "UCLIBC_FORMAT_FLAT_SEP_DATA" "${dst}"; CT_KconfigDisableOption "DOPIC" "${dst}";;|' \
