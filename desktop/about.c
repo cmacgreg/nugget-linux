@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/utsname.h>
 #include "nano-X.h"
+#include "screen.h"
 #include "cmdkey.h"
 #include "aboutlogo.h"
 
@@ -34,6 +35,10 @@ static void info(void)
 	long total = 0, avail = 0, secs = 0, ram = 0;
 	struct utsname u;
 	FILE *f;
+#ifdef PB170
+	char model[32] = "Macintosh";
+	const char *mhz = "";
+#endif
 
 	if (!uname(&u)) {		/* "7.3.5-g4fa7985a3433": 7.3.5 */
 		snprintf(rel, sizeof(rel), "%s", u.release);
@@ -70,14 +75,29 @@ static void info(void)
 		snprintf(up, sizeof(up), "%ld hour%s, %ld minute%s", secs / 3600,
 			 secs < 7200 ? "" : "s", secs / 60 % 60, secs / 60 % 60 == 1 ? "" : "s");
 #ifdef PB170
-	snprintf(lines[0], 64, "Nugget Linux on the PowerBook 170");
+	/* "Model:		Macintosh PowerBook 170" */
+	if ((f = fopen("/proc/hardware", "r"))) {
+		while (fgets(line, sizeof(line), f))
+			if (!strncmp(line, "Model:", 6)) {
+				line[strcspn(line, "\n")] = 0;
+				snprintf(model, sizeof(model), "%s", line + 6 + strspn(line + 6, "\t "));
+			}
+		fclose(f);
+	}
+	if (strstr(model, "PowerBook"))
+		memmove(model, strstr(model, "PowerBook"), strlen(strstr(model, "PowerBook")) + 1);
+	if (!strcmp(model, "PowerBook 170"))
+		mhz = " at 25 MHz";
+	else if (!strcmp(model, "Macintosh SE/30"))
+		mhz = " at 16 MHz";
+	snprintf(lines[0], 64, "Nugget Linux on the %s", model);
 #else
 	snprintf(lines[0], 64, "Nugget Linux on the Macintosh Plus");
 #endif
 	snprintf(lines[1], 64, "Developed by Sean Malseed (Action Retro)");
 	lines[2][0] = 0;
 #ifdef PB170
-	snprintf(lines[3], 64, "Computer: PowerBook 170, Motorola 68030 at 25 MHz");
+	snprintf(lines[3], 64, "Computer: %s, Motorola 68030%s", model, mhz);
 #else
 	snprintf(lines[3], 64, "Computer: Macintosh Plus, Motorola 68000 at 7.83 MHz");
 #endif

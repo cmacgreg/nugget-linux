@@ -63,6 +63,23 @@ index a8943cb..e127555 100644
  # define HFS_BLOCKBUFSZ		16
  
  typedef struct {
+diff --git a/libhfs/os/unix.c b/libhfs/os/unix.c
+--- a/libhfs/os/unix.c
++++ b/libhfs/os/unix.c
+@@ -68,7 +68,13 @@ int os_open(void **priv, const char *path, int mode)
+       break;
+     }
+ 
++# if NUGGET
++  /* Nugget Linux: not for the programs the desktop starts, which would keep
++   * the floppy open, so that it can't be ejected */
++  fd = open(path, mode | O_CLOEXEC);
++# else
+   fd = open(path, mode);
++# endif
+   if (fd == -1)
+     ERROR(errno, "error opening medium");
+ 
 diff --git a/libhfs/volume.c b/libhfs/volume.c
 index 37c41d7..f059b79 100644
 --- a/libhfs/volume.c

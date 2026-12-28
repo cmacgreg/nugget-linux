@@ -1,7 +1,8 @@
 # Nano-X for Nugget Linux (Mac Plus, m68k uClinux, bFLT), after Makefile.elks.
 # build-desktop.sh copies this into the Microwindows src/ tree and runs it:
 #   make -f Makefile.nugget CROSS=m68k-macplus-uclinux-uclibc-
-# PB170=1: for the PowerBook 170 (68030 with the MMU, 640x400): static ELF
+# PB170=1: for the PowerBook 170 and other 68030 Macs (with the MMU; the
+# screen's size asked for as they run: screen.h): static ELF
 # programs from the m68k-pb170-linux toolchain and its own C library.
 # The server (bin/nano-X) has the nanowm window manager built in; clients
 # link with lib/libnano-X.a and talk to it over a Unix socket.

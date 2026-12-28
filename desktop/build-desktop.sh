@@ -2,7 +2,8 @@
 # Runs in the macplus-build container (from build-userland.sh): builds
 # Nano-X (Microwindows, desktop/microwindows) and adds the desktop to the
 # root given, ~/work/rootfs-desktop.
-# PB170=1: the PowerBook 170's (ELF, 640x400; Makefile.nugget), from
+# PB170=1: the PowerBook 170's (ELF, and for other 68030 Macs;
+# Makefile.nugget), from
 # build-userland.sh's CROSS and PATH, with a libhfs of its own.
 set -e
 R=$1
@@ -26,7 +27,7 @@ S=$W/nanox
 rm -rf $S && mkdir -p $S && cp -a /desktop/microwindows/src/. $S/
 cp /desktop/Makefile.nugget /desktop/m68kmem.S $S/
 cp /desktop/nxfiles.c /desktop/nxdoubles.c /desktop/nugedit.c /desktop/nugmon.c /desktop/eyes.c /desktop/nxapps.c \
-   /desktop/network.c /desktop/settings.c /desktop/about.c /desktop/nuginstall.c /desktop/wallpaper.c /desktop/fmclient.[ch] /desktop/clip.h /desktop/cmdkey.h /desktop/romcursor.h /desktop/aboutlogo.h $S/demos/nanox/
+   /desktop/network.c /desktop/settings.c /desktop/about.c /desktop/nuginstall.c /desktop/wallpaper.c /desktop/fmclient.[ch] /desktop/clip.h /desktop/cmdkey.h /desktop/romcursor.h /desktop/screen.h /desktop/aboutlogo.h $S/demos/nanox/
 # FrogSurf's source isn't public: it's built only where desktop/frogsurf is
 FROG=; [ -n "$NET" ] && [ -f /desktop/frogsurf/nxfrogsurf.c ] && FROG=1
 [ -n "$FROG" ] && mkdir -p $S/demos/nanox/frogsurf && cp /desktop/frogsurf/*.[ch] $S/demos/nanox/frogsurf/

@@ -40,6 +40,7 @@
 #include <sys/time.h>
 #include <time.h>
 #include "nano-X.h"
+#include "screen.h"
 #include "romcursor.h"
 
 #define MAXR	27		/* rows and columns at most (the screen's) */

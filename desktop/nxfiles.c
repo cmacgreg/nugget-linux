@@ -40,6 +40,7 @@
 #include <sys/socket.h>
 #include <net/if.h>
 #include "nano-X.h"
+#include "screen.h"
 #include "romcursor.h"
 #include "hfs.h"
 #include "fsave.h"
@@ -241,7 +242,7 @@ typedef struct {
 } Item;
 
 #define NVOL	4		/* Nugget, RAM disk, two floppies */
-enum { VS_EMPTY, VS_HFS, VS_OTHER, VS_NUGGET };
+enum { VS_EMPTY, VS_HFS, VS_OTHER, VS_NUGGET, VS_STUCK };	/* STUCK: let go of, still in */
 
 typedef struct {
 	int type;		/* V_UNIX, V_HFS */
@@ -1223,7 +1224,7 @@ static void sync_vol(int i)
 	if (v->type != V_HFS || !v->hv)
 		return;
 	hfs_flush(v->hv);
-	fd = open(dev_of(v->drive), O_RDONLY);
+	fd = open(dev_of(v->drive), O_RDONLY | O_CLOEXEC);
 	if (fd >= 0) {
 		fsync(fd);
 		close(fd);
@@ -1337,7 +1338,7 @@ static void mount_floppy(int i)
 		net_auto(v);
 	} else {
 		char hdr[16];
-		int fd = open(dev_of(v->drive), O_RDONLY);
+		int fd = open(dev_of(v->drive), O_RDONLY | O_CLOEXEC);
 
 		if (v->hv)
 			hfs_umount(v->hv);
@@ -1369,6 +1370,40 @@ static pid_t held_by[2];
 #define IDLE_MS	2000
 #endif
 
+/*
+ * A disk taken out by hand (a paperclip): its windows and icon go. The
+ * driver has its next open fail; O_NONBLOCK, the motor stays as it is.
+ * (The Plus's driver doesn't say.)
+ */
+static void check_gone(int i)
+{
+#ifdef PB170
+	Vol *v = &vols[i];
+	int fd = open(dev_of(v->drive), O_RDONLY | O_NONBLOCK | O_CLOEXEC), lost = 0;
+
+	if (fd >= 0) {
+		close(fd);
+		return;
+	}
+	if (errno != ENXIO)
+		return;
+	close_vol_wins(i);
+	if (v->hv) {
+		lost = hfs_umount(v->hv) < 0;
+		v->hv = NULL;
+	}
+	v->state = VS_EMPTY;
+	hide_vol(i);
+	if (lost) {
+		char msg[120];
+
+		snprintf(msg, sizeof(msg), "The disk \"%.30s\" was taken out before\n"
+			 "everything was written to it.", v->name);
+		alert(msg, "OK", NULL);
+	}
+#endif
+}
+
 static void poll_floppies(void)
 {
 	int i;
@@ -1376,14 +1411,16 @@ static void poll_floppies(void)
 	for (i = 2; i < NVOL; i++) {
 		int fd, d = vols[i].drive;
 
-		if (vols[i].state != VS_EMPTY)
+		if (vols[i].state != VS_EMPTY) {
+			check_gone(i);
 			continue;
+		}
 		if (held_by[d]) {
 			if (kill(held_by[d], 0) == 0)
 				continue;
 			held_by[d] = 0;		/* it's gone without saying */
 		}
-		fd = open(dev_of(vols[i].drive), O_RDONLY);
+		fd = open(dev_of(vols[i].drive), O_RDONLY | O_CLOEXEC);
 		if (fd < 0)
 			continue;	/* empty */
 		/* (open till it's mounted: at the last close the motor stops and
@@ -1398,7 +1435,8 @@ static void poll_floppies(void)
 static void eject(int i)
 {
 	Vol *v = &vols[i];
-	int fd;
+	int fd, err = 0;
+	char msg[160];
 
 	if (i < 2)
 		return;
@@ -1408,12 +1446,22 @@ static void eject(int i)
 		hfs_umount(v->hv);
 		v->hv = NULL;
 	}
-	fd = open(dev_of(v->drive), O_RDONLY);
+	fd = open(dev_of(v->drive), O_RDONLY | O_CLOEXEC);
 	if (fd >= 0) {
-		ioctl(fd, FDEJECT, 0);
+		if (ioctl(fd, FDEJECT, 0) < 0)
+			err = errno;
 		close(fd);
 	}
 	busy(NULL);
+	if (err) {	/* still in: the icon stays, till it's out (check_gone) */
+		v->state = VS_STUCK;
+		snprintf(msg, sizeof(msg), err == EBUSY ?
+			 "The disk \"%.30s\" can't be ejected:\na program is using it." :
+			 "The disk \"%.30s\" didn't come out.\nIt can be taken out by hand now.",
+			 v->name);
+		alert(msg, "OK", NULL);
+		return;
+	}
 	v->state = VS_EMPTY;
 	hide_vol(i);
 }
@@ -1460,7 +1508,7 @@ static void initialize(int i)
 	busy("Formatting the disk: a few minutes...");
 	zero = calloc(1, 8192);
 	errno = 0;
-	fd = open(dev_of(v->drive), O_WRONLY);
+	fd = open(dev_of(v->drive), O_WRONLY | O_CLOEXEC);
 	if (fd < 0 || !zero)
 		ok = 0;
 	/* every track written: the driver formats each as it goes */
@@ -1711,7 +1759,7 @@ static void sv_progress(struct fsave *f, int t)
 
 static int sv_disk_in(void)
 {
-	int fd = open(dev_of(sv_drive), O_RDONLY | O_NONBLOCK), st = 0;
+	int fd = open(dev_of(sv_drive), O_RDONLY | O_NONBLOCK | O_CLOEXEC), st = 0;
 
 	if (fd >= 0) {
 		ioctl(fd, MACFD_STATUS, &st);
@@ -2358,6 +2406,11 @@ static void open_vol(int i)
 {
 	Vol *v = &vols[i];
 
+	if (v->state == VS_STUCK) {	/* not out after all: read it again */
+		busy("Reading the disk...");
+		mount_floppy(i);
+		busy(NULL);
+	}
 	if (v->state == VS_OTHER || v->state == VS_NUGGET) {
 		initialize(i);
 		return;
@@ -2699,7 +2752,7 @@ static int takes_drop(int v)
 	if (!drag.win || v < 0 || v == drag.vol)
 		return 0;
 	return v != 0 && !vols[v].readonly && vols[v].state != VS_OTHER &&
-	       vols[v].state != VS_NUGGET;
+	       vols[v].state != VS_NUGGET && vols[v].state != VS_STUCK;
 }
 
 /* a folder in a window, shown selected while dragging over it */
