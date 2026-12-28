@@ -190,7 +190,79 @@ static void eject(short drive)
 #define TICKS	(*(volatile u32 *)0x16A)	/* 60 Hz, from the VBL interrupt */
 
 /* ---- screen (SCREEN_W, SCREEN_H and ROWBYTES are in layout.h) ---- */
+#ifdef PB170
+/* The other 68030 Macs have other screens: screen_info() asks for the size */
+static int screen_w = SCREEN_W, screen_h = SCREEN_H, rowbytes = ROWBYTES;
+#undef SCREEN_W
+#undef SCREEN_H
+#undef ROWBYTES
+#define SCREEN_W	screen_w
+#define SCREEN_H	screen_h
+#define ROWBYTES	rowbytes
+
+/* The main screen's PixMap: GDevice.gdPMap (offset 22), a handle */
+static u8 *main_pixmap(void)
+{
+	u8 **main_dev = *(u8 ***)0x8A4;		/* MainDevice: GDHandle */
+
+	return main_dev && *main_dev ? **(u8 ***)(*main_dev + 22) : NULL;
+}
+
+/*
+ * Where a logical address is with the MMU off, by Mac OS's tables: RAM is
+ * mapped one to one, but in 24-bit mode a NuBus card's screen isn't.
+ */
+static u32 physical(u32 addr)
+{
+	u32 tc, crp[2], table, hi, lo, dt;
+	int shift, bits, i;
+
+	__asm__ __volatile__("pmove	%%tc,%0\n\t"
+			     "pmove	%%crp,%1" : "=m"(tc), "=m"(crp));
+	dt = crp[0] & 3;
+	if (!(tc >> 31) || dt < 2)
+		return addr;
+	table = crp[1] & ~15UL;
+	shift = 32 - (tc >> 16 & 15);		/* the top bits it ignores */
+	for (i = 12; i >= 0; i -= 4) {
+		bits = tc >> i & 15;
+		if (!bits)
+			break;
+		shift -= bits;
+		hi = addr >> shift & ((1UL << bits) - 1);
+		if (dt == 3) {			/* 8-byte descriptors */
+			lo = ((u32 *)table)[2 * hi + 1];
+			hi = ((u32 *)table)[2 * hi];
+		} else {
+			hi = lo = ((u32 *)table)[hi];
+		}
+		dt = hi & 3;
+		if (dt == 1)			/* a page, maybe a big one */
+			return (lo & ~255UL) + (addr & ((1UL << shift) - 1));
+		if (dt == 0)
+			break;
+		table = lo & ~15UL;
+	}
+	return addr;
+}
+
+static void screen_info(void)
+{
+	u8 *pm = main_pixmap();
+
+	if (!pm)
+		return;
+	rowbytes = *(u16 *)(pm + 4) & 0x3FFF;
+	screen_h = *(s16 *)(pm + 10) - *(s16 *)(pm + 6);
+	screen_w = *(s16 *)(pm + 12) - *(s16 *)(pm + 8);
+}
+#endif
+#ifdef PB170
+static u32 screen_phys;		/* set once Mac OS's MMU is off */
+#define SCREEN		((volatile u8 *)(screen_phys ? screen_phys : *(volatile u32 *)0x824))
+#else
 #define SCREEN		((volatile u8 *)*(volatile u32 *)0x824)	/* ScrnBase */
+#endif
 #define ICON_X		((SCREEN_W / 2 - 16) / 8)	/* in bytes; Plus: pixel 240 */
 #define ICON_Y		(SCREEN_H / 2 - 26)		/* Plus: 145 */
 #define BAR_Y		(ICON_Y + 55)
@@ -334,6 +406,29 @@ static short gestalt(u32 selector, u32 *response)
 	return d0;
 }
 
+/*
+ * The II, IIx, IIcx and SE/30 have no Gestalt in ROM (it came with System
+ * 6.0.4), and an unimplemented trap is a sad Mac.
+ */
+static bool have_gestalt(void)
+{
+	register u32 d0 __asm__("d0") = 0xAD;
+	register u32 a0 __asm__("a0");
+	u32 addr;
+
+	__asm__ __volatile__(".short 0xA346"	/* _GetOSTrapAddress */
+			     : "+r"(d0), "=r"(a0)
+			     :
+			     : "d1", "d2", "a1", "memory", "cc");
+	addr = a0;
+	d0 = 0x9F;				/* _Unimplemented */
+	__asm__ __volatile__(".short 0xA746"	/* _GetToolTrapAddress */
+			     : "+r"(d0), "=r"(a0)
+			     :
+			     : "d1", "d2", "a1", "memory", "cc");
+	return addr != a0;
+}
+
 /* <asm/bootinfo.h>, <asm/bootinfo-mac.h> (uapi) */
 #define BI_LAST		0x0000
 #define BI_MACHTYPE	0x0001
@@ -453,9 +548,14 @@ static void machine_info(void)
 	u32 mach, proc, fpu, v;
 	u32 vaddr = *(volatile u32 *)0x824;	/* ScrnBase */
 	u32 vrow = ROWBYTES, vdim = SCREEN_H << 16 | SCREEN_W, vdepth = 1;
-	u8 **main_dev = *(u8 ***)0x8A4;		/* MainDevice: GDHandle */
+	u8 *pm = main_pixmap();
 
-	if (gestalt(0x6D616368, &mach) || gestalt(0x70726F63, &proc)) {	/* 'mach' 'proc' */
+	if (!have_gestalt()) {
+		/* What the ROM found: BoxFlag is the machine's Gestalt less 6 */
+		mach = *(volatile u8 *)0xCB3 + 6;
+		proc = *(volatile u8 *)0x12F + 1;	/* CPUFlag: 3 */
+		fpu = 2;				/* IIx, IIcx, SE/30: 68882 */
+	} else if (gestalt(0x6D616368, &mach) || gestalt(0x70726F63, &proc)) {	/* 'mach' 'proc' */
 		message("NO GESTALT");
 		halt_with(0xF0);
 	}
@@ -463,14 +563,11 @@ static void machine_info(void)
 		message("NEEDS A 68030");
 		halt_with(0xF0);
 	}
-	if (gestalt(0x66707520, &fpu))		/* 'fpu ' */
+	if (have_gestalt() && gestalt(0x66707520, &fpu))	/* 'fpu ' */
 		fpu = 0;
 	memtop = *(volatile u32 *)0x108;	/* MemTop */
 
-	/* The main screen's PixMap: GDevice.gdPMap (offset 22), a handle */
-	if (main_dev && *main_dev) {
-		u8 *pm = **(u8 ***)(*main_dev + 22);
-
+	if (pm) {
 		vaddr = *(u32 *)pm;				/* baseAddr */
 		vrow = *(u16 *)(pm + 4) & 0x3FFF;		/* rowBytes */
 		v = *(u32 *)(pm + 10);				/* bounds bottom, right */
@@ -484,7 +581,7 @@ static void machine_info(void)
 	bi_rec(BI_MMUTYPE, MMU_68030, 0, 1);
 	bi_rec(BI_MEMCHUNK, 0, memtop, 2);
 	bi_rec(BI_MAC_MODEL, mach, 0, 1);
-	bi_rec(BI_MAC_VADDR, vaddr, 0, 1);
+	bi_rec(BI_MAC_VADDR, physical(vaddr), 0, 1);
 	bi_rec(BI_MAC_VDEPTH, vdepth, 0, 1);
 	bi_rec(BI_MAC_VROW, vrow, 0, 1);
 	bi_rec(BI_MAC_VDIM, vdim, 0, 1);
@@ -607,6 +704,9 @@ void stage2_main(void)
 	if ((u32)comp < COMP_FLOOR)
 		halt_with(0x0F);
 
+#ifdef PB170
+	screen_info();
+#endif
 	draw_icon();
 	bar_frame();
 	for (p = (u8 *)&pb; p < (u8 *)(&pb + 1); p++)
@@ -723,6 +823,7 @@ static void __attribute__((__noreturn__, __noinline__, __used__)) unpack_and_sta
 	const u8 *root = unpack_in + be32(e);
 	u32 kernel_end = be32(e + 4), size = be32(e + 8);
 	const u8 *end;
+	u32 scr = physical(*(volatile u32 *)0x824);	/* ScrnBase */
 
 	/*
 	 * Mac OS's MMU off: from here on physical addresses, which its tables
@@ -735,6 +836,7 @@ static void __attribute__((__noreturn__, __noinline__, __used__)) unpack_and_sta
 			     "pflusha\n\t"
 			     "movec	%1,%%cacr"
 			     : : "m"(zero), "d"(0x0809) : "memory");
+	screen_phys = scr;
 	message("UNPACKING");
 	gunzip_all(unpack_in, root - unpack_in, (u8 *)KERNEL_ADDR, size);
 	/*
