@@ -143,8 +143,29 @@ export HOME=/root
 export PATH=/bin:/sbin:/usr/bin
 export PS1='macplus:\w# '
 PRO
-[ -z "$PB170" ] || sed -i 's/macplus:/pb170:/' $R/etc/profile
-[ -z "$PB170" ] || sed -i 's/on the Macintosh Plus/on the PowerBook 170/' $R/etc/inittab
+if [ -n "$PB170" ]; then
+  # The same disk starts other 68030 Macs: /etc/mac says which this is, for
+  # the prompt and the line under the banner.
+  cat > $R/etc/mac <<'MAC'
+while read k m; do [ "$k" = Model: ] && break; done 2>/dev/null </proc/hardware
+case "$m" in
+  *PowerBook*) MAC=${m#Macintosh } ;;
+  "") MAC=Macintosh ;;
+  *) MAC=$m ;;
+esac
+case "$MAC" in
+  "PowerBook 170") H=pb170 ;;
+  *SE/30) H=se30 ;;
+  *) H=mac ;;
+esac
+MAC
+  sed -i "s/^export PS1='macplus:/. \/etc\/mac\nexport PS1=\$H':/" $R/etc/profile
+  cat > $R/etc/hello <<'HELLO'
+. /etc/mac
+echo "Nugget Linux on the $MAC. Command = Ctrl, Option = Alt, Command-\` = Esc."
+HELLO
+  sed -i "s|/bin/echo 'Nugget Linux on the Macintosh Plus.*|/bin/sh /etc/hello|" $R/etc/inittab
+fi
 # PB170: disks still mounted at a restart, clean
 [ -z "$PB170" ] || echo '::shutdown:/bin/umount -a -r' >> $R/etc/inittab
 # /etc/mtab: for umount -a
@@ -174,7 +195,7 @@ if [ -n "$PB170" ]; then
   # Mac (HFS) disks by command (hmount, hls, hcopy ...): on the set; the single
   # disk, for 4 MB, has the file manager's
   [ -z "$NET" ] || CROSS=$CROSS /hfs/build-hfs.sh $R
-  sed -i "/Command-\` = Esc/a ::sysinit:/bin/echo 'Type desktop to start the desktop; quit it with Quit Desktop in its triangle menu.'" $R/etc/inittab
+  sed -i "/etc.hello/a ::sysinit:/bin/echo 'Type desktop to start the desktop; quit it with Quit Desktop in its triangle menu.'" $R/etc/inittab
   CROSS=$CROSS /desktop/build-desktop.sh $R
   echo "rootfs with the desktop: $(du -sk $R | cut -f1) KB"
 fi

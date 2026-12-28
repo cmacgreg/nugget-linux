@@ -3,7 +3,7 @@
 # The PowerBook 170's root: ROOTFS_DIR as an (uncompressed) cpio for the
 # kernel to unpack as an initrd, files owned by root. The kernel doesn't
 # mount devtmpfs on an initramfs root, so the device nodes init needs are
-# added here, and the inittab is the Plus's with a PB170 banner line and,
+# added here, and the inittab is build-userland.sh's with,
 # first, devtmpfs on /dev (the disks: sda, fd0 ...).
 set -e
 ROOT=$1; OUT=$2
@@ -11,8 +11,7 @@ mkdir -p "$(dirname "$OUT")"
 K=/home/build/work/kbuild-pb170${NET:+-net}
 T=/tmp/cpio-root
 rm -rf $T && cp -a "$ROOT" $T
-sed -i "s|Nugget Linux on the Macintosh Plus\..*'|Nugget Linux on the PowerBook 170.'|" $T/etc/inittab
-grep -q "PowerBook 170" $T/etc/inittab
+grep -q "/etc/hello" $T/etc/inittab	# (the line under the banner: which Mac)
 sed -i '1i ::sysinit:/bin/mount -t devtmpfs dev /dev' $T/etc/inittab
 cat > /tmp/cpio-dev.list <<L
 nod /dev/console 600 0 0 c 5 1

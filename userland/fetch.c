@@ -18,6 +18,10 @@
 #include <sys/syscall.h>
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
+#ifdef PB170
+#include <sys/ioctl.h>
+#include <linux/fb.h>
+#endif
 
 /*
  * No stdio: the C library's printf and scanf made it 79 KB, and the ROM
@@ -123,10 +127,10 @@ static void word(const char *buf, const char *key, char *w)
 }
 
 #ifdef PB170
-#define HOST	"Apple PowerBook 170"
+#define HOST	"Apple "
 #define NOMMU	"MMU"
-#define DISPLAY	"640x400, 1-bit"
-#define TERM	"fbcon 106x33, 6x12 font"
+#define DISPLAY	""
+#define TERM	"fbcon, 6x12 font"
 #else
 #define HOST	"Apple Macintosh Plus"
 #define NOMMU	"no MMU"
@@ -139,6 +143,9 @@ int main(void)
 	char mem[1536], cpu[256], bogo[16] = "?";
 #ifdef PB170
 	char cpuname[16] = "?", fpuname[16] = "?";
+	char hw[128], *model, *p;
+	struct fb_var_screeninfo fb;
+	int i;
 #else
 	char mtd[256];
 #endif
@@ -160,16 +167,34 @@ int main(void)
 #ifdef PB170
 	word(cpu, "CPU:", cpuname);
 	word(cpu, "FPU:", fpuname);
+	/* "Model:		Macintosh SE/30" */
+	slurp("/proc/hardware", hw, sizeof(hw));
+	model = strncmp(hw, "Model:\t\t", 8) ? "Macintosh" : hw + 8;
+	if ((p = strchr(model, '\n')))
+		*p = 0;
+	if (!strncmp(model, "Macintosh PowerBook", 19))
+		model += 10;
+	i = open("/dev/fb0", O_RDONLY);
+	if (i < 0 || ioctl(i, FBIOGET_VSCREENINFO, &fb) < 0)
+		fb.xres = 0;
 #else
 	slurp("/proc/mtd", mtd, sizeof(mtd));
 #endif
 
 	put("\n   ______________       root@");
+#ifdef PB170
+	put(strstr(model, "PowerBook 170") ? u.nodename :
+	    strstr(model, "SE/30") ? "se30" : "mac");	/* (/etc/mac's names) */
+#else
 	put(strcmp(u.nodename, "(none)") ? u.nodename : "macplus");
+#endif
 	put("\n  |  __________  |      ------------\n"
 	    "  | |          | |      OS: Nugget Linux (" NOMMU ", BusyBox userland)\n"
-	    "  | |  Nugget  | |      Host: " HOST "\n"
-	    "  | |  >_      | |      Kernel: ");
+	    "  | |  Nugget  | |      Host: " HOST);
+#ifdef PB170
+	put(model);
+#endif
+	put("\n  | |  >_      | |      Kernel: ");
 	put(u.release);
 	put(" m68k\n  | |__________| |      Uptime: ");
 	up = si.uptime;
@@ -191,14 +216,23 @@ int main(void)
 	put("\n  |              |      Processes: ");
 	putn(si.procs);
 	put("\n  |      ____  - |      Shell: BusyBox hush\n"
-	    "  |______________|      Display: " DISPLAY "\n"
-	    "   |____________|       Terminal: " TERM "\n"
+	    "  |______________|      Display: " DISPLAY);
+#ifdef PB170
+	putn(fb.xres);
+	put("x");
+	putn(fb.yres);
+	put(", ");
+	putn(fb.bits_per_pixel);
+	put("-bit");
+#endif
+	put("\n   |____________|       Terminal: " TERM "\n"
 	    "                        CPU: Motorola ");
 #ifdef PB170
 	put(cpuname);
 	put(" + ");
 	put(fpuname);
-	put(" @ 25 MHz (");
+	put(strstr(model, "PowerBook 170") ? " @ 25 MHz (" :
+	    strstr(model, "SE/30") ? " @ 16 MHz (" : " (");
 #else
 	put("68000 @ 7.83 MHz (");
 #endif
