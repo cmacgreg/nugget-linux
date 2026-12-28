@@ -490,9 +490,30 @@ static u32 memtop;		/* RAM is [0, MemTop) */
  * Chicago 12 from the ROM (FONT 12), for the desktop, whose programs can't
  * read the ROM: the MMU. This ROM's resources are a list, seen in the ROM
  * itself: at 0x1A the offset of the first one's offset; in each, at 8 the
- * next's, at 12 its data's, at 16 its type and at 20 its ID.
+ * next's, at 12 its data's, at 16 its type and at 20 its ID. The 256 KB
+ * ROMs (the II, IIx, IIcx and SE/30) have a resource map, as the Plus's.
  */
 static u32 font_len;
+
+/* FONT 12's offset in a ROM with a resource map at m, or 0 */
+static u32 map_font(const u8 *rom, u32 m)
+{
+	const u8 *map = rom + m + 4;	/* (its offsets count from there) */
+	const u8 *tl = map + *(const u16 *)(map + 24), *t, *e;
+	int nt = *(const u16 *)tl + 1, i, j;
+
+	for (i = 0; i < nt && i < 64; i++) {
+		t = tl + 2 + 8 * i;
+		if (*(const u32 *)t != 0x464F4E54)	/* 'FONT' */
+			continue;
+		for (j = 0; j <= *(const u16 *)(t + 4); j++) {
+			e = tl + *(const u16 *)(t + 6) + 12 * j;
+			if (*(const u16 *)e == 12)
+				return *(const u32 *)(e + 4) & 0xFFFFFF;
+		}
+	}
+	return 0;
+}
 
 static void rom_chicago(void)
 {
@@ -500,6 +521,12 @@ static void rom_chicago(void)
 	u32 a = *(const u32 *)(rom + 0x1A);
 	int n;
 
+	if (*(const u16 *)(rom + 8) == 0x0178) {	/* the 256 KB ROMs */
+		a = a < 0x3F000 && !(a & 1) ? map_font(rom, a) : 0;
+		if (a < 0x100 || a > 0x3F000 || (a & 1))
+			return;
+		goto found;
+	}
 	for (n = 0; n < 500; n++) {
 		if (a < 0x100 || a > 0xFFF00 || (a & 1))
 			return;
@@ -517,6 +544,7 @@ static void rom_chicago(void)
 	a = *(const u32 *)(rom + a + 12);
 	if (a > 0xFFF00 || (a & 1))
 		return;
+found:
 	f = rom + a;
 	/* its header, the strike (row words x height), two tables */
 	font_len = 26 + *(const u16 *)(f + 24) * 2 * *(const u16 *)(f + 14) +
