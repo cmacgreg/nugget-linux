@@ -429,6 +429,23 @@ static bool have_gestalt(void)
 	return addr != a0;
 }
 
+/*
+ * Which FPU, as Gestalt says it (1: 68881, 2: 68882), by the size of its
+ * idle state frame. It has to be right: with the wrong one Linux finds
+ * every signal's FPU state invalid, and kills the program.
+ */
+static u32 fpu_kind(void)
+{
+	u32 frame[64];		/* (a 68882 busy frame is 0xD8 bytes) */
+	register u32 *a0 __asm__("a0") = frame;
+
+	__asm__ __volatile__(".short 0xF280, 0\n\t"	/* fnop */
+			     ".short 0xF310\n\t"	/* fsave (a0) */
+			     ".short 0xF350"		/* frestore (a0) */
+			     : : "a"(a0) : "memory");
+	return (frame[0] >> 16 & 0xFF) == 0x18 ? 1 : 2;
+}
+
 /* <asm/bootinfo.h>, <asm/bootinfo-mac.h> (uapi) */
 #define BI_LAST		0x0000
 #define BI_MACHTYPE	0x0001
@@ -554,7 +571,7 @@ static void machine_info(void)
 		/* What the ROM found: BoxFlag is the machine's Gestalt less 6 */
 		mach = *(volatile u8 *)0xCB3 + 6;
 		proc = *(volatile u8 *)0x12F + 1;	/* CPUFlag: 3 */
-		fpu = 2;				/* IIx, IIcx, SE/30: 68882 */
+		fpu = fpu_kind();		/* (they all have one) */
 	} else if (gestalt(0x6D616368, &mach) || gestalt(0x70726F63, &proc)) {	/* 'mach' 'proc' */
 		message("NO GESTALT");
 		halt_with(0xF0);
