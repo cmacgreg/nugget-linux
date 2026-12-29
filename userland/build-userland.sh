@@ -13,7 +13,7 @@ if [ -n "$PB170" ]; then
   CROSS=m68k-pb170-linux-${LIBC:-uclibc}-
   PATH=$(echo /home/build/x-tools/${CROSS%-}/bin):$PATH
   SFX=-pb170${NET:+-net}
-  FRAGS="$U/busybox-nommu-base.config $U/macplus.frag $U/pb170.frag${NET:+ $U/macplus-net.frag}"
+  FRAGS="$U/busybox-nommu-base.config $U/macplus.frag $U/pb170.frag${NET:+ $U/macplus-net.frag $U/pb170-net.frag}"
   # musl has no GNU regex API (re_search), which vi's regex search uses
   [ "$LIBC" = musl ] && { echo "# CONFIG_FEATURE_VI_REGEX_SEARCH is not set" > $W/musl.frag; FRAGS="$FRAGS $W/musl.frag"; }
 else
@@ -29,6 +29,8 @@ tar xf ~/src/busybox-$BB_VER.tar.bz2 && cd busybox-$BB_VER
 # ls: no lstat a name when listing names (the type from readdir does), and
 # its colours without printf -- most of the wait before ls printed (see it)
 patch -s -p1 < $U/busybox-ls.patch
+# eject: with no device named, the floppy
+patch -s -p1 < $U/busybox-eject.patch
 /src/linux/scripts/kconfig/merge_config.sh -m -Q -O . $FRAGS >/dev/null
 yes "" | make ARCH=m68k CROSS_COMPILE=$CROSS oldconfig >/dev/null
 make ARCH=m68k CROSS_COMPILE=$CROSS -j$(nproc) busybox_unstripped busybox.links 2>&1 | grep -E "error|Error" || true
@@ -195,6 +197,8 @@ if [ -n "$PB170" ]; then
   # Mac (HFS) disks by command (hmount, hls, hcopy ...): on the set; the single
   # disk, for 4 MB, has the file manager's
   [ -z "$NET" ] || CROSS=$CROSS /hfs/build-hfs.sh $R
+  # and e2fsck and pdisk, to set up or repair a hard disk
+  [ -z "$NET" ] || CROSS=$CROSS $U/build-disktools.sh $R
   sed -i "/etc.hello/a ::sysinit:/bin/echo 'Type desktop to start the desktop; quit it with Quit Desktop in its triangle menu.'" $R/etc/inittab
   CROSS=$CROSS /desktop/build-desktop.sh $R
   echo "rootfs with the desktop: $(du -sk $R | cut -f1) KB"

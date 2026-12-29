@@ -74,7 +74,7 @@ Type `desktop` at the shell to start the desktop. What works:
 - the keyboard, the trackball, the brightness slider and the console's bell
 - the floppy drive: reads, writes and formats 1440K, 720K, 800K and 400K disks.
   The desktop reads and writes Mac floppies. At the shell,
-  `fdtype 1440 && fdformat /dev/fd0` formats one and `eject /dev/fd0` ejects it
+  `fdtype 1440 && fdformat /dev/fd0` formats one and `eject` ejects it
 - a shell on the modem port (9600)
 - Nugget's own programs for the Plus (bFLT) as well as ELF ones
 
@@ -85,6 +85,9 @@ On the two-disk set also:
 - the internal SCSI disk, with Mac (HFS) and ext2 partitions:
   `mount -t hfs -o ro /dev/sda2 /mnt`
 - Mac floppies at the shell: `hformat -l Name /dev/fd0`, `hmount`, `hcopy` ...
+- setting up or repairing a hard disk: `pdisk` (Mac partition maps),
+  `mkfs.ext2` and `e2fsck`
+- `tar`, `gzip`, `find` and `hexdump`
 
 Not here: Ethernet (the EN/SC and its `eth-up` are for the Plus), Floppy Saver
 and NuggetInstall (they use the Plus's floppy driver), and FrogSurf (its source
@@ -119,8 +122,9 @@ toolchain's `run`.
    ```
    It fetches mainline Linux v7.4-rc7 (`src/linux`),
    [Microwindows](https://github.com/ghaerr/microwindows) at `3b20527`
-   (`desktop/microwindows`) and hfsutils 3.2.6 (`hfs/hfsutils-3.2.6`, see
-   [hfs/README.md](hfs/README.md)). BusyBox is downloaded by the build.
+   (`desktop/microwindows`), hfsutils 3.2.6 (`hfs/hfsutils-3.2.6`, see
+   [hfs/README.md](hfs/README.md)), and for the PowerBook 170's set e2fsprogs
+   1.41.14 (`src/e2fsprogs`) and NetBSD's pdisk (`src/pdisk`). BusyBox is downloaded by the build.
    It needs git, wget and patch; without them, run it in the image:
    `docker run --rm -v $PWD:/out -w /out macplus-build ./get-sources.sh`
 3. A Python with machfs, for writing HFS:
