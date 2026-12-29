@@ -4548,10 +4548,10 @@ index 000000000..c29c02ebc
 +CONFIG_EPOLL=y
 diff --git a/arch/m68k/configs/pb170_defconfig b/arch/m68k/configs/pb170_defconfig
 new file mode 100644
-index 000000000..59b6b3a9c
+index 000000000..5809fd3a7
 --- /dev/null
 +++ b/arch/m68k/configs/pb170_defconfig
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,163 @@
 +# CONFIG_LOCALVERSION_AUTO is not set
 +CONFIG_DEFAULT_HOSTNAME="pb170"
 +CONFIG_LOG_BUF_SHIFT=12
@@ -4586,6 +4586,8 @@ index 000000000..59b6b3a9c
 +# A tick costs about 1.6 ms here: 50 a second leave 1.1x more CPU than 100
 +CONFIG_HZ=50
 +CONFIG_M68030=y
++# Macs without a 68881/68882 (PowerBook 140 and 145, LC II): 16 KB of RAM
++CONFIG_M68KFPU_EMU=y
 +CONFIG_MAC_4MB=y
 +# CONFIG_M68020 is not set
 +# CONFIG_M68040 is not set
@@ -4619,12 +4621,13 @@ index 000000000..59b6b3a9c
 +CONFIG_DEVTMPFS_MOUNT=y
 +# CONFIG_FW_LOADER is not set
 +CONFIG_ADB=y
-+# CONFIG_ADB_MACII is not set
++CONFIG_ADB_MACII=y
 +# CONFIG_ADB_IOP is not set
 +CONFIG_ADB_PMU_PB1=y
++# The LC II's keyboard and mouse (Egret)
++CONFIG_ADB_CUDA=y
 +# The brightness slider
 +CONFIG_PB1_LIGHT=y
-+# CONFIG_ADB_CUDA is not set
 +CONFIG_INPUT_ADBHID=y
 +CONFIG_INPUT=y
 +CONFIG_INPUT_EVDEV=y
@@ -4657,6 +4660,7 @@ index 000000000..59b6b3a9c
 +# CONFIG_DNOTIFY is not set
 +# CONFIG_INOTIFY_USER is not set
 +CONFIG_PROC_FS=y
++CONFIG_PROC_HARDWARE=y
 +# CONFIG_PROC_PAGE_MONITOR is not set
 +# CONFIG_SYSCTL is not set
 +# CONFIG_SYSFS is not set
@@ -6862,7 +6866,7 @@ index 000000000..e830b19e0
 +	clrb	%a1@(RX_RING)		/* TTY_NORMAL */
 +9:	rts
 diff --git a/arch/m68k/mac/via.c b/arch/m68k/mac/via.c
-index 9cb813eda..f6e903ee9 100644
+index 9cb813eda..52cde20a9 100644
 --- a/arch/m68k/mac/via.c
 +++ b/arch/m68k/mac/via.c
 @@ -209,7 +209,8 @@ void __init via_init(void)
@@ -6886,7 +6890,39 @@ index 9cb813eda..f6e903ee9 100644
  	events = via1[vIFR] & via1[vIER] & 0x7F;
  	if (!events)
  		return;
-@@ -571,23 +576,33 @@ EXPORT_SYMBOL(via2_scsi_drq_pending);
+@@ -457,17 +462,31 @@ static void via_nubus_irq(struct irq_desc *desc)
+ 		return;
+ 
+ 	do {
++		bool handled = false;
++
+ 		slot_irq = IRQ_NUBUS_F;
+ 		slot_bit = 0x40;
+ 		do {
+ 			if (events & slot_bit) {
+ 				events &= ~slot_bit;
++				handled |= irq_has_action(slot_irq);
+ 				generic_handle_irq(slot_irq);
+ 			}
+ 			--slot_irq;
+ 			slot_bit >>= 1;
+ 		} while (events);
+ 
++		/*
++		 * A video card asks at every blanking until its driver
++		 * answers. With no driver that would go on for ever here:
++		 * no more slot interrupts, until one is requested.
++		 */
++		if (!handled) {
++			via2[gIER] = 0x02;
++			via2[gIFR] = 0x02 | rbv_clear;
++			return;
++		}
++
+  		/* clear the CA1 interrupt and make certain there's no more. */
+ 		via2[gIFR] = 0x02 | rbv_clear;
+ 		events = ~via2[gBufA] & 0x7F;
+@@ -571,23 +590,33 @@ EXPORT_SYMBOL(via2_scsi_drq_pending);
  #define VIA_TC_LOW         (VIA_TC & 0xFF)
  #define VIA_TC_HIGH        (VIA_TC >> 8)
  
@@ -6928,7 +6964,7 @@ index 9cb813eda..f6e903ee9 100644
  
  	return IRQ_HANDLED;
  }
-@@ -604,51 +619,48 @@ void __init via_init_clock(void)
+@@ -604,51 +633,48 @@ void __init via_init_clock(void)
  	via1[vT1CH] = VIA_TC_HIGH;
  	via1[vACR] |= 0x40;
  
@@ -7017,7 +7053,7 @@ index 9cb813eda..f6e903ee9 100644
 +	return ret;
  }
 diff --git a/drivers/block/swim.c b/drivers/block/swim.c
-index baeb05f3e..277bcf41b 100644
+index baeb05f3e..bdc262ace 100644
 --- a/drivers/block/swim.c
 +++ b/drivers/block/swim.c
 @@ -20,19 +20,25 @@
@@ -7046,7 +7082,23 @@ index baeb05f3e..277bcf41b 100644
  
  #define CARDNAME "swim"
  
-@@ -137,6 +143,15 @@ struct iwm {
+@@ -116,6 +122,7 @@ struct iwm {
+ #define EJECT		0x007
+ #define SETMFM		0x101
+ #define SETGCR		0x105
++#define CLEAR_CHANGED	0x104
+ 
+ #define STEPPING	0x001
+ #define READ_DATA_0	0x004
+@@ -126,6 +133,7 @@ struct iwm {
+ #define WRITE_PROT	0x101
+ #define TRACK_ZERO	0x102
+ #define TACHO		0x103
++#define DISK_SAME	0x003	/* false: the disk was changed */
+ #define READ_DATA_1	0x104
+ #define GCR_MODE	0x105
+ #define READY		0x106
+@@ -137,6 +145,15 @@ struct iwm {
  #define DAT2BYTE	0x40
  #define DAT1BYTE	0x80
  
@@ -7062,8 +7114,12 @@ index baeb05f3e..277bcf41b 100644
  /* bits in setup register */
  
  #define S_FCLK_DIV2	0x08
-@@ -176,6 +191,8 @@ struct floppy_state {
+@@ -174,8 +191,12 @@ struct floppy_state {
+ 
+ 	int disk_in;
  	int ejected;
++	bool changed;			/* by hand, while open: no use till closed */
++	bool tells;			/* the drive says when a disk was changed */
  	enum media_type type;
  	int write_protected;
 +	bool gcr;			/* a 400K or 800K Mac disk (IWM mode) */
@@ -7071,7 +7127,7 @@ index baeb05f3e..277bcf41b 100644
  
  	unsigned int total_secs;
  	unsigned int secpercyl;
-@@ -209,6 +226,7 @@ enum head {
+@@ -209,6 +230,7 @@ enum head {
  
  struct swim_priv {
  	struct swim __iomem *base;
@@ -7079,7 +7135,7 @@ index baeb05f3e..277bcf41b 100644
  	int floppy_count;
  	struct floppy_state unit[FD_MAX_UNIT];
  };
-@@ -220,6 +238,12 @@ extern int swim_read_sector_data(struct swim __iomem *base,
+@@ -220,6 +242,12 @@ extern int swim_read_sector_data(struct swim __iomem *base,
  
  static DEFINE_MUTEX(swim_mutex);
  
@@ -7092,7 +7148,7 @@ index baeb05f3e..277bcf41b 100644
  static void set_swim_mode(struct swim __iomem *base, int enable)
  {
  	struct iwm __iomem *iwm_base = (struct iwm __iomem *)base;
-@@ -270,8 +294,78 @@ static int get_swim_mode(struct swim __iomem *base)
+@@ -270,8 +298,78 @@ static int get_swim_mode(struct swim __iomem *base)
  	return 0;
  }
  
@@ -7171,7 +7227,7 @@ index baeb05f3e..277bcf41b 100644
  	swim_write(base, phase, RELAX | PHASE_PIN_DIR);
  
  	via1_set_head(sel & SEL_MASK);
-@@ -287,9 +381,17 @@ static inline void swim_action(struct swim __iomem *base, int action)
+@@ -287,9 +385,17 @@ static inline void swim_action(struct swim __iomem *base, int action)
  
  	swim_select(base, action);
  	udelay(1);
@@ -7192,7 +7248,7 @@ index baeb05f3e..277bcf41b 100644
  	udelay(1);
  
  	local_irq_restore(flags);
-@@ -299,6 +401,9 @@ static inline bool swim_readbit(struct swim __iomem *base, int bit)
+@@ -299,6 +405,9 @@ static inline bool swim_readbit(struct swim __iomem *base, int bit)
  {
  	int stat;
  
@@ -7202,7 +7258,7 @@ index baeb05f3e..277bcf41b 100644
  	swim_select(base, bit);
  
  	udelay(10);
-@@ -322,6 +427,22 @@ static inline bool swim_readbit(struct swim __iomem *base, int bit)
+@@ -322,6 +431,22 @@ static inline bool swim_readbit(struct swim __iomem *base, int bit)
  static void swim_drive(struct swim __iomem *base,
  			      enum drive_location location)
  {
@@ -7225,23 +7281,61 @@ index baeb05f3e..277bcf41b 100644
  	if (location == INTERNAL_DRIVE) {
  		swim_write(base, mode0, EXTERNAL_DRIVE); /* clear drive 1 bit */
  		swim_write(base, mode1, INTERNAL_DRIVE); /* set drive 0 bit */
-@@ -346,7 +467,10 @@ static void swim_motor(struct swim __iomem *base,
- 		swim_readbit_timeout(base, MOTOR_ON, true, 2000 * 1000);
- 	} else if (action == OFF) {
- 		swim_action(base, MOTOR_OFF);
--		swim_write(base, phase, RELAX | PHASE_PIN_DIR);
+@@ -335,197 +460,1627 @@ static void swim_drive(struct swim __iomem *base,
+ 		swim_write(base, mode0, EXTERNAL_DRIVE);
+ 		swim_write(base, mode0, MOTON);
+ 	}
+-	udelay(1);
++	udelay(1);
++}
++
++static void swim_motor(struct swim __iomem *base,
++		       enum motor_action action)
++{
++	if (action == ON) {
++		swim_action(base, MOTOR_ON);
++		swim_readbit_timeout(base, MOTOR_ON, true, 2000 * 1000);
++	} else if (action == OFF) {
++		swim_action(base, MOTOR_OFF);
 +		if (swim_in_iwm)
 +			iwm_select(base, RELAX);
 +		else
 +			swim_write(base, phase, RELAX | PHASE_PIN_DIR);
- 	}
- }
- 
-@@ -379,7 +503,13 @@ static int swim_track00(struct swim __iomem *base)
- 	swim_action(base, SEEK_NEGATIVE);
- 
- 	for (try = 0; try < 100; try++) {
--		msleep(3);
++	}
++}
++
++static int swim_eject(struct swim __iomem *base)
++{
++	int ret;
++
++	swim_action(base, EJECT);
++	ret = swim_readbit_timeout(base, DISK_IN, false, 2000 * 1000);
++	msleep(1);
++	return ret ? -EIO : 0;
++}
++
++static inline void swim_head(struct swim __iomem *base, enum head head)
++{
++	if (head == UPPER_HEAD)
++		swim_select(base, READ_DATA_1);
++	else if (head == LOWER_HEAD)
++		swim_select(base, READ_DATA_0);
++}
++
++static int swim_step(struct swim __iomem *base)
++{
++	swim_action(base, STEP);
++	udelay(150);
++	return swim_readbit_timeout(base, STEPPING, false, 20 * 1000);
++}
++
++static int swim_track00(struct swim __iomem *base)
++{
++	int try;
++
++	swim_action(base, SEEK_NEGATIVE);
++
++	for (try = 0; try < 100; try++) {
 +		/*
 +		 * Not msleep(): that takes one or two timer ticks, 40 ms at
 +		 * HZ=50, and the head goes one loud step at a time, over a
@@ -7249,18 +7343,102 @@ index baeb05f3e..277bcf41b 100644
 +		 */
 +		mdelay(3);
 +		cond_resched();
- 
- 		if (swim_readbit(base, TRACK_ZERO))
- 			return 0;
-@@ -446,55 +576,433 @@ static int floppy_eject(struct floppy_state *fs)
- 
- 	fs->disk_in = 0;
- 	fs->ejected = 1;
++
++		if (swim_readbit(base, TRACK_ZERO))
++			return 0;
++
++		if (swim_step(base))
++			break;
++	}
++
++	pr_err("swim: track zero recalibration failed\n");
++	return -1;
++}
++
++static int swim_seek(struct swim __iomem *base, int step)
++{
++	if (step < 0) {
++		swim_action(base, SEEK_NEGATIVE);
++		step = -step;
++	} else if (step > 0)
++		swim_action(base, SEEK_POSITIVE);
++	udelay(1);
++
++	swim_READY_timeout(base);
++
++	if (step == 0)
++		return 0;
++
++	for (; step > 0; step--) {
++		if (swim_step(base))
++			return -1;
++	}
++
++	msleep(30);
++	swim_READY_timeout(base);
++
++	return 0;
++}
++
++static int swim_track(struct floppy_state *fs, int track)
++{
++	struct swim __iomem *base = fs->swd->base;
++	int ret;
++
++	ret = swim_seek(base, track - fs->track);
++
++	if (ret == 0)
++		fs->track = track;
++	else {
++		swim_track00(base);
++		fs->track = 0;
++	}
++
++	return ret;
++}
++
++static int floppy_eject(struct floppy_state *fs)
++{
++	struct swim __iomem *base = fs->swd->base;
++	int ret;
++
++	swim_drive(base, fs->location);
++	swim_track(fs, 40);
++	swim_motor(base, OFF);
++	ret = swim_eject(base);
++	swim_drive(base, NO_DRIVE);
 +	swim_tcache_drop();
- 
- 	return 0;
- }
- 
++	if (ret)		/* it's stuck: still the disk it was */
++		return ret;
++
++	fs->disk_in = 0;
++	fs->ejected = 1;
++
++	return 0;
++}
++
++/*
++ * Was the disk taken out by hand (a paperclip), and perhaps another put in?
++ * The drive holds that until it's told to forget it, which Mac OS's driver
++ * looks at too. (Not on a drive that says so all the time.) If so, the next
++ * one is a new disk: once everyone who had this one open has closed it, for
++ * what they'd still write belongs on the other. The drive is selected.
++ */
++static bool swim_changed(struct floppy_state *fs)
++{
++	struct swim __iomem *base = fs->swd->base;
++
++	if (!fs->disk_in ||
++	    (swim_readbit(base, DISK_IN) &&
++	     (!fs->tells || swim_readbit(base, DISK_SAME))))
++		return false;
++
++	swim_tcache_drop();
++	fs->disk_in = 0;
++	fs->ejected = 1;
++	return true;
++}
++
 +/*
 + * Interrupts on for the first us microseconds of a data field nobody wants,
 + * from just behind its header or its mark: one that runs there costs nothing,
@@ -7402,10 +7580,10 @@ index baeb05f3e..277bcf41b 100644
 +}
 +
 +/* Sectors start..start+count-1 into buffer; returns how many from start are ok */
- static unsigned int swim_read_sector_range(struct floppy_state *fs,
- 					unsigned int side, unsigned int track,
- 					unsigned int start, unsigned int count,
- 					unsigned char *buffer)
++static unsigned int swim_read_sector_range(struct floppy_state *fs,
++					unsigned int side, unsigned int track,
++					unsigned int start, unsigned int count,
++					unsigned char *buffer)
 +{
 +	u32 need, want;
 +
@@ -7453,11 +7631,8 @@ index baeb05f3e..277bcf41b 100644
 +					unsigned int sectors_nb,
 +					unsigned char *buffer,
 +					unsigned int tries)
- {
- 	struct swim __iomem *base = fs->swd->base;
--	unsigned long flags;
--	struct sector_header header;
--	unsigned int i, bits = 0;
++{
++	struct swim __iomem *base = fs->swd->base;
 +	unsigned int try = 0;
 +	u32 all = GENMASK(fs->secpertrack - 1, 0);
 +
@@ -7467,10 +7642,7 @@ index baeb05f3e..277bcf41b 100644
 +	while (sectors_nb) {
 +		unsigned int cyl, x, head, sector, n, n_ok;
 +		u32 need;
- 
--	if (count > 0) {
--		count = min(count, fs->secpertrack);
--		bits = GENMASK(count - 1, 0);
++
 +		cyl = req_sector / fs->secpercyl;
 +		x = req_sector % fs->secpercyl;
 +		head = (x >= fs->secpertrack) ? 1 : 0;
@@ -7506,12 +7678,8 @@ index baeb05f3e..277bcf41b 100644
 +		buffer += 512 * n_ok;
 +		sectors_nb -= n_ok;
 +		req_sector += n_ok;
- 	}
- 
--	local_irq_save(flags);
--	for (i = 0; i < fs->secpertrack + 1; i++) {
--		if (bits == 0) /* All sectors were read ok */
--			break;
++	}
++
 +	return 0;
 +}
 +
@@ -7554,21 +7722,7 @@ index baeb05f3e..277bcf41b 100644
 +		swim_write(base, data, b);
 +	return 0;
 +}
- 
--		if (swim_read_sector_header(base, &header) == 0 &&
--		    swim_read(base, error) == 0) {
--			unsigned int offset = header.sector - start;
--			unsigned char *buf = NULL;
--			int len;
--
--			if (header.track == track && header.side == side &&
--			    header.size == 2 && header.sector >= start &&
--			    header.sector < start + count &&
--			    (bits & BIT(offset)))
--				buf = buffer + 512 * offset;
--			len = swim_read_sector_data(base, buf);
--			if (swim_read(base, error) == 0 && buf && len == 512)
--				bits &= ~BIT(offset);
++
 +/* the data field's CRC, A1 A1 A1 FB and the data */
 +static u16 mfm_data_crc(const u8 *data)
 +{
@@ -7668,7 +7822,7 @@ index baeb05f3e..277bcf41b 100644
 +				flags = mac_hard_irq_save();
 +			}
 +			continue;
- 		}
++		}
 +		failed = 0;
 +		offset = header.sector - start;
 +		if (ret > 0 || (swim_read(base, error) & ERR_MASK) ||
@@ -7682,18 +7836,12 @@ index baeb05f3e..277bcf41b 100644
 +					   crc[offset]) == 0)
 +			bits &= ~BIT(offset);
 +		swim_irq_gap(flags);
- 	}
--	local_irq_restore(flags);
++	}
 +	swim_pass_end(flags);
- 
--	return bits ? ffs(bits) - 1 : count; /* No. of contiguous ok sectors */
++
 +	return bits ? ffs(bits) - 1 : count;
- }
- 
--static blk_status_t floppy_read_sectors(struct floppy_state *fs,
--					unsigned int req_sector,
--					unsigned int sectors_nb,
--					unsigned char *buffer)
++}
++
 +/*
 + * Sleep before a track side is written and again before it is checked, and
 + * one tick more while another program wants the CPU: a sound player that got
@@ -7713,14 +7861,25 @@ index baeb05f3e..277bcf41b 100644
 +					 unsigned int req_sector,
 +					 unsigned int sectors_nb,
 +					 const unsigned char *buffer)
- {
- 	struct swim __iomem *base = fs->swd->base;
- 	unsigned int try = 0;
-@@ -514,7 +1022,21 @@ static blk_status_t floppy_read_sectors(struct floppy_state *fs,
- 		swim_track(fs, cyl);
- 		swim_head(base, head);
- 
--		n_ok = swim_read_sector_range(fs, head, cyl, sector + 1, n, buffer);
++{
++	struct swim __iomem *base = fs->swd->base;
++	unsigned int try = 0;
++
++	swim_drive(base, fs->location);
++	swim_READY_timeout(base);
++
++	while (sectors_nb) {
++		unsigned int cyl, x, head, sector, n, n_ok;
++
++		cyl = req_sector / fs->secpercyl;
++		x = req_sector % fs->secpercyl;
++		head = (x >= fs->secpertrack) ? 1 : 0;
++		sector = x % fs->secpertrack;
++		n = min(sectors_nb, fs->secpertrack - sector);
++
++		swim_track(fs, cyl);
++		swim_head(base, head);
++
 +		n_ok = swim_write_sector_range(fs, head, cyl, sector + 1, n,
 +					       buffer);
 +		/* read back what was written: it must be the same */
@@ -7736,13 +7895,16 @@ index baeb05f3e..277bcf41b 100644
 +			    memcmp(swim_verify_buf, buffer, 512 * n_ok))
 +				n_ok = 0;
 +		}
- 		if (n_ok == n)
- 			try = 0;
- 		else if (++try >= 5)
-@@ -525,30 +1047,1055 @@ static blk_status_t floppy_read_sectors(struct floppy_state *fs,
- 		req_sector += n_ok;
- 	}
- 
++		if (n_ok == n)
++			try = 0;
++		else if (++try >= 5)
++			return BLK_STS_IOERR;
++
++		buffer += 512 * n_ok;
++		sectors_nb -= n_ok;
++		req_sector += n_ok;
++	}
++
 +	return BLK_STS_OK;
 +}
 +
@@ -8010,9 +8172,9 @@ index baeb05f3e..277bcf41b 100644
 +		*p++ = d;
 +		udelay(2);
 +	}
- 	return 0;
- }
- 
++	return 0;
++}
++
 +/*
 + * Look for the mark D5 AA m in the next limit bytes: 0, 1 if the other
 + * field's mark (96 address, AD data) comes first, or -1.
@@ -8282,8 +8444,10 @@ index baeb05f3e..277bcf41b 100644
 +	}
 +
 +	return BLK_STS_OK;
-+}
-+
+ }
+ 
+-static void swim_motor(struct swim __iomem *base,
+-		       enum motor_action action)
 +/*
 + * GCR writes, a sector at a time into the existing format, as NetBSD's
 + * mac68k iwm driver (iwmWriteSector) does: find the sector's address field,
@@ -8302,7 +8466,13 @@ index baeb05f3e..277bcf41b 100644
 +
 +/* the inverse of gcr_decode() */
 +static void gcr_encode(u8 *p, unsigned int sector, const u8 *data)
-+{
+ {
+-	if (action == ON) {
+-		swim_action(base, MOTOR_ON);
+-		swim_readbit_timeout(base, MOTOR_ON, true, 2000 * 1000);
+-	} else if (action == OFF) {
+-		swim_action(base, MOTOR_OFF);
+-		swim_write(base, phase, RELAX | PHASE_PIN_DIR);
 +	u8 ca = 0, cb = 0, cc = 0;
 +	int i, j = 0;
 +
@@ -8336,7 +8506,7 @@ index baeb05f3e..277bcf41b 100644
 +		*p++ = gcr_enc[vb & 0x3f];
 +		if (i != 174)
 +			*p++ = gcr_enc[vc & 0x3f];
-+	}
+ 	}
 +#undef GCR_BYTE
 +	*p++ = gcr_enc[((ca >> 2) & 0x30) | ((cb >> 4) & 0x0c) |
 +		       ((cc >> 6) & 0x03)];
@@ -8347,12 +8517,16 @@ index baeb05f3e..277bcf41b 100644
 +	*p++ = 0xaa;
 +	*p++ = 0xff;
 +	*p = 0xff;
-+}
-+
+ }
+ 
+-static void swim_eject(struct swim __iomem *base)
 +/* the handshake register: bit 7 the data register is free, bit 6 0 after
 + * an underrun; -1 if it never frees */
 +static inline int iwm_handshake(struct iwm __iomem *iwm)
-+{
+ {
+-	swim_action(base, EJECT);
+-	swim_readbit_timeout(base, DISK_IN, false, 2000 * 1000);
+-	msleep(1);
 +	int n = GCR_POLLS;
 +	u8 h;
 +
@@ -8363,8 +8537,9 @@ index baeb05f3e..277bcf41b 100644
 +		mac_scc_rx_poll();
 +	} while (--n);
 +	return -1;
-+}
-+
+ }
+ 
+-static inline void swim_head(struct swim __iomem *base, enum head head)
 +/*
 + * Write n bytes, starting now: Q6 on, the first byte to Q7H turns write
 + * mode on; then each byte to Q6H once the data register is free. The
@@ -8374,7 +8549,11 @@ index baeb05f3e..277bcf41b 100644
 + */
 +static int iwm_write_period(struct iwm __iomem *iwm, const u8 *buf, int n,
 +			    int period)
-+{
+ {
+-	if (head == UPPER_HEAD)
+-		swim_select(base, READ_DATA_1);
+-	else if (head == LOWER_HEAD)
+-		swim_select(base, READ_DATA_0);
 +	int i, k = 1, h = 0xc0;
 +
 +	in_8(&iwm->q6H);
@@ -8391,13 +8570,18 @@ index baeb05f3e..277bcf41b 100644
 +		h = iwm_handshake(iwm);	/* the last byte is in the shifter */
 +	in_8(&iwm->q7L);		/* write mode off */
 +	return h >= 0 && (h & 0x40) ? 0 : -1;
-+}
-+
+ }
+ 
+-static int swim_step(struct swim __iomem *base)
 +static int iwm_write_field(struct iwm __iomem *iwm, const u8 *p, int n)
-+{
+ {
+-	swim_action(base, STEP);
+-	udelay(150);
+-	return swim_readbit_timeout(base, STEPPING, false, 20 * 1000);
 +	return iwm_write_period(iwm, p, n, n);
-+}
-+
+ }
+ 
+-static int swim_track00(struct swim __iomem *base)
 +/*
 + * Sectors start..start+count-1 of the track side under the head from
 + * buffer, in the order they come by. Masked from a header to the end of
@@ -8410,19 +8594,28 @@ index baeb05f3e..277bcf41b 100644
 +					   unsigned int start, unsigned int count,
 +					   const unsigned char *buffer,
 +					   int *wrong_track)
-+{
+ {
+-	int try;
+-
+-	swim_action(base, SEEK_NEGATIVE);
 +	struct iwm __iomem *iwm = (struct iwm __iomem *)fs->swd->base;
 +	unsigned int todo = GENMASK(count - 1, 0), i, k;
 +	struct gcr_header h;
 +	unsigned long flags;
 +	int ret, quiet = 0;
-+
+ 
+-	for (try = 0; try < 100; try++) {
+-		msleep(3);
 +	for (k = 0; k < count; k++)
 +		gcr_encode(gcr_wbuf[k], start + k, buffer + 512 * k);
-+
+ 
+-		if (swim_readbit(base, TRACK_ZERO))
+-			return 0;
 +	iwm_read(iwm, q7L);
 +	iwm_read(iwm, q6L);		/* the data register */
-+
+ 
+-		if (swim_step(base))
+-			break;
 +	flags = swim_pass_begin();
 +	for (i = 0; i < 2 * gcr_spt(track) + 6 && todo; i++) {
 +		/* unmasked after every header, as in gcr_read_sector_range() */
@@ -8459,34 +8652,52 @@ index baeb05f3e..277bcf41b 100644
 +			}
 +		}
 +		flags = gcr_irq_gap(flags);
-+	}
+ 	}
 +	swim_pass_end(flags);
-+
+ 
+-	pr_err("swim: track zero recalibration failed\n");
+-	return -1;
 +	return todo ? ffs(todo) - 1 : count;
-+}
-+
+ }
+ 
+-static int swim_seek(struct swim __iomem *base, int step)
 +static blk_status_t gcr_write_sectors(struct floppy_state *fs,
 +				      unsigned int req_sector,
 +				      unsigned int sectors_nb,
 +				      const unsigned char *buffer)
-+{
+ {
+-	if (step < 0) {
+-		swim_action(base, SEEK_NEGATIVE);
+-		step = -step;
+-	} else if (step > 0)
+-		swim_action(base, SEEK_POSITIVE);
+-	udelay(1);
 +	struct swim __iomem *base = fs->swd->base;
 +	unsigned int try = 0;
-+
+ 
 +	swim_drive(base, fs->location);
-+	swim_READY_timeout(base);
-+
+ 	swim_READY_timeout(base);
+ 
+-	if (step == 0)
+-		return 0;
 +	while (sectors_nb) {
 +		unsigned int track, side, sector, n, n_ok;
 +		int wrong = 0;
-+
+ 
+-	for (; step > 0; step--) {
+-		if (swim_step(base))
+-			return -1;
+-	}
 +		if (gcr_locate(fs, req_sector, &track, &side, &sector))
 +			return BLK_STS_IOERR;
 +		n = min(sectors_nb, gcr_spt(track) - sector);
-+
+ 
+-	msleep(30);
+-	swim_READY_timeout(base);
 +		swim_track(fs, track);
 +		swim_head(base, side);
-+
+ 
+-	return 0;
 +		n_ok = gcr_write_sector_range(fs, side, track, sector, n,
 +					      buffer, &wrong);
 +		/* read back what was written: it must be the same */
@@ -8519,8 +8730,9 @@ index baeb05f3e..277bcf41b 100644
 +	}
 +
 +	return BLK_STS_OK;
-+}
-+
+ }
+ 
+-static int swim_track(struct floppy_state *fs, int track)
 +/*
 + * Formatting a GCR track side, as Nugget's Mac Plus driver writes one
 + * (arch/m68k/68000/macplus/floppy.c write_trackside): the drive has no
@@ -8542,8 +8754,9 @@ index baeb05f3e..277bcf41b 100644
 +
 +static int gcr_format_track(struct floppy_state *fs, unsigned int track,
 +			    unsigned int side)
-+{
-+	struct swim __iomem *base = fs->swd->base;
+ {
+ 	struct swim __iomem *base = fs->swd->base;
+-	int ret;
 +	struct iwm __iomem *iwm = (struct iwm __iomem *)base;
 +	unsigned int ns = gcr_spt(track), slot, sector;
 +	u8 format = fs->gcr_sides == 2 ? 0x22 : 0x02;
@@ -8611,58 +8824,105 @@ index baeb05f3e..277bcf41b 100644
 +		pr_debug("swim: GCR format %u/%u: write error\n", track, side);
 +	return err ? -EIO : 0;
 +}
-+
+ 
+-	ret = swim_seek(base, track - fs->track);
 +static void swim_set_parameters(struct swim __iomem *base);
-+
+ 
+-	if (ret == 0)
+-		fs->track = track;
+-	else {
+-		swim_track00(base);
+-		fs->track = 0;
+-	}
 +/* IWM back to ISM mode, set up as at probe; the drive is left off */
 +static void swim_leave_iwm(struct swim_priv *swd)
 +{
 +	struct swim __iomem *base = swd->base;
-+
+ 
+-	return ret;
 +	set_swim_mode(base, 1);
 +	swim_in_iwm = false;
 +	swim_write(base, setup, swd->setup);
 +	swim_set_parameters(base);
-+}
-+
+ }
+ 
+-static int floppy_eject(struct floppy_state *fs)
 +/*
 + * The chip in the mode this disk needs, the drive selected and running in
 + * the disk's format (with two drives and two kinds of disk it switches).
 + */
 +static void swim_mode_for(struct floppy_state *fs)
-+{
-+	struct swim __iomem *base = fs->swd->base;
-+
+ {
+ 	struct swim __iomem *base = fs->swd->base;
+ 
 +	if (fs->gcr != swim_in_iwm) {
 +		if (fs->gcr)
 +			swim_enter_iwm(base);
 +		else
 +			swim_leave_iwm(fs->swd);
 +	}
-+	swim_drive(base, fs->location);
+ 	swim_drive(base, fs->location);
+-	swim_track(fs, 40);
+-	swim_motor(base, OFF);
+-	swim_eject(base);
+-	swim_drive(base, NO_DRIVE);
+-
+-	fs->disk_in = 0;
+-	fs->ejected = 1;
+-
+-	return 0;
 +	swim_motor(base, ON);
 +	swim_action(base, fs->gcr ? SETGCR : SETMFM);
-+}
-+
+ }
+ 
+-static unsigned int swim_read_sector_range(struct floppy_state *fs,
+-					unsigned int side, unsigned int track,
+-					unsigned int start, unsigned int count,
+-					unsigned char *buffer)
 +/*
 + * A double-density disk: an 800K or 400K Mac disk (GCR) if track 0 has
 + * GCR address fields, else 720K MFM. The PowerBook ROM tries GCR first
 + * too, for about a turn, then MFM (seen in a MAME trace).
 + */
 +static void gcr_probe(struct floppy_state *fs)
-+{
-+	struct swim __iomem *base = fs->swd->base;
+ {
+ 	struct swim __iomem *base = fs->swd->base;
 +	struct iwm __iomem *iwm = (struct iwm __iomem *)base;
 +	struct gcr_header h;
-+	unsigned long flags;
+ 	unsigned long flags;
+-	struct sector_header header;
+-	unsigned int i, bits = 0;
 +	int i, ret = -1;
-+
+ 
+-	if (count > 0) {
+-		count = min(count, fs->secpertrack);
+-		bits = GENMASK(count - 1, 0);
 +	if (!gcr_dec[0]) {
 +		memset(gcr_dec, 0x80, sizeof(gcr_dec));
 +		for (i = 0; i < 64; i++)
 +			gcr_dec[gcr_enc[i]] = i;
-+	}
-+
+ 	}
+ 
+-	local_irq_save(flags);
+-	for (i = 0; i < fs->secpertrack + 1; i++) {
+-		if (bits == 0) /* All sectors were read ok */
+-			break;
+-
+-		if (swim_read_sector_header(base, &header) == 0 &&
+-		    swim_read(base, error) == 0) {
+-			unsigned int offset = header.sector - start;
+-			unsigned char *buf = NULL;
+-			int len;
+-
+-			if (header.track == track && header.side == side &&
+-			    header.size == 2 && header.sector >= start &&
+-			    header.sector < start + count &&
+-			    (bits & BIT(offset)))
+-				buf = buffer + 512 * offset;
+-			len = swim_read_sector_data(base, buf);
+-			if (swim_read(base, error) == 0 && buf && len == 512)
+-				bits &= ~BIT(offset);
+-		}
 +	if (!swim_in_iwm)
 +		swim_enter_iwm(base);
 +	swim_drive(base, fs->location);
@@ -8680,8 +8940,10 @@ index baeb05f3e..277bcf41b 100644
 +		flags = mac_hard_irq_save();
 +		ret = gcr_read_header(iwm, &h);
 +		mac_hard_irq_restore(flags);
-+	}
-+
+ 	}
+-	local_irq_restore(flags);
+ 
+-	return bits ? ffs(bits) - 1 : count; /* No. of contiguous ok sectors */
 +	if (ret == 0) {
 +		fs->gcr = true;
 +		fs->gcr_sides = (h.format & 0x20) ? 2 : 1;
@@ -8690,20 +8952,36 @@ index baeb05f3e..277bcf41b 100644
 +	swim_motor(base, OFF);
 +	swim_leave_iwm(fs->swd);
 +	swim_drive(base, fs->location);
-+}
-+
+ }
+ 
+-static blk_status_t floppy_read_sectors(struct floppy_state *fs,
+-					unsigned int req_sector,
+-					unsigned int sectors_nb,
+-					unsigned char *buffer)
 +/* sectors from this one to the end of its track side; 0: not on the disk */
 +static unsigned int swim_side_left(struct floppy_state *fs, unsigned int sector)
-+{
+ {
+-	struct swim __iomem *base = fs->swd->base;
+-	unsigned int try = 0;
+-
+-	swim_drive(base, fs->location);
+-	swim_READY_timeout(base);
 +	unsigned int track, side, s;
-+
+ 
+-	while (sectors_nb) {
+-		unsigned int cyl, x, head, sector, n, n_ok;
 +	if (!fs->gcr)
 +		return fs->secpertrack - sector % fs->secpertrack;
 +	if (gcr_locate(fs, sector, &track, &side, &s))
 +		return 0;
 +	return gcr_spt(track) - s;
 +}
-+
+ 
+-		cyl = req_sector / fs->secpercyl;
+-		x = req_sector % fs->secpercyl;
+-		head = (x >= fs->secpertrack) ? 1 : 0;
+-		sector = x % fs->secpertrack;
+-		n = min(sectors_nb, fs->secpertrack - sector);
 +/*
 + * Write the next piece of a request, a track side or what there is of it, so
 + * that it takes a turn to write and one to check, however many pages it is
@@ -8716,14 +8994,24 @@ index baeb05f3e..277bcf41b 100644
 +	unsigned int pos = blk_rq_pos(req), got = 0, len;
 +	struct req_iterator iter;
 +	struct bio_vec bv;
-+
+ 
+-		swim_track(fs, cyl);
+-		swim_head(base, head);
 +	len = min(blk_rq_sectors(req), swim_side_left(fs, pos)) << 9;
-+
+ 
+-		n_ok = swim_read_sector_range(fs, head, cyl, sector + 1, n, buffer);
+-		if (n_ok == n)
+-			try = 0;
+-		else if (++try >= 5)
+-			return BLK_STS_IOERR;
 +	/* the track cache is empty during a write: gather the piece there */
 +	if (len > blk_rq_cur_bytes(req)) {
 +		rq_for_each_segment(bv, req, iter) {
 +			unsigned int n = min(bv.bv_len, len - got);
-+
+ 
+-		buffer += 512 * n_ok;
+-		sectors_nb -= n_ok;
+-		req_sector += n_ok;
 +			memcpy(swim_tcache + got, bvec_virt(&bv), n);
 +			got += n;
 +			if (got == len)
@@ -8736,8 +9024,9 @@ index baeb05f3e..277bcf41b 100644
 +						    swim_tcache);
 +		if (*err == BLK_STS_OK)
 +			return len;
-+	}
-+
+ 	}
+ 
+-	return 0;
 +	if (fs->gcr)
 +		*err = gcr_write_sectors(fs, pos, blk_rq_cur_sectors(req),
 +					 bio_data(req->bio));
@@ -8745,10 +9034,10 @@ index baeb05f3e..277bcf41b 100644
 +		*err = floppy_write_sectors(fs, pos, blk_rq_cur_sectors(req),
 +					    bio_data(req->bio));
 +	return blk_rq_cur_bytes(req);
-+}
-+
+ }
+ 
  static blk_status_t swim_queue_rq(struct blk_mq_hw_ctx *hctx,
- 				  const struct blk_mq_queue_data *bd)
+@@ -533,22 +2088,51 @@ static blk_status_t swim_queue_rq(struct blk_mq_hw_ctx *hctx,
  {
  	struct floppy_state *fs = hctx->queue->queuedata;
  	struct request *req = bd->rq;
@@ -8760,6 +9049,11 @@ index baeb05f3e..277bcf41b 100644
  	blk_mq_start_request(req);
  
 -	if (!fs->disk_in || rq_data_dir(req) == WRITE) {
++	if (fs->disk_in) {
++		swim_drive(fs->swd->base, fs->location);
++		if (swim_changed(fs))
++			fs->changed = true;
++	}
 +	if (!fs->disk_in ||
 +	    (rq_data_dir(req) == WRITE && fs->write_protected)) {
  		err = BLK_STS_IOERR;
@@ -8800,7 +9094,7 @@ index baeb05f3e..277bcf41b 100644
  	__blk_mq_end_request(req, err);
  
  	err = BLK_STS_OK;
-@@ -565,6 +2112,12 @@ static struct floppy_struct floppy_type[4] = {
+@@ -565,6 +2149,12 @@ static struct floppy_struct floppy_type[4] = {
  	{ 2880, 18, 2, 80, 0, 0x1B, 0x00, 0xCF, 0x6C, NULL }, /* 1.44MB 3.5" */
  };
  
@@ -8813,7 +9107,7 @@ index baeb05f3e..277bcf41b 100644
  static int get_floppy_geometry(struct floppy_state *fs, int type,
  			       struct floppy_struct **g)
  {
-@@ -573,6 +2126,8 @@ static int get_floppy_geometry(struct floppy_state *fs, int type,
+@@ -573,6 +2163,8 @@ static int get_floppy_geometry(struct floppy_state *fs, int type,
  
  	if (type)
  		*g = &floppy_type[type];
@@ -8822,7 +9116,7 @@ index baeb05f3e..277bcf41b 100644
  	else if (fs->type == HD_MEDIA) /* High-Density media */
  		*g = &floppy_type[3];
  	else if (fs->head_number == 2) /* double-sided */
-@@ -583,10 +2138,51 @@ static int get_floppy_geometry(struct floppy_state *fs, int type,
+@@ -583,18 +2175,64 @@ static int get_floppy_geometry(struct floppy_state *fs, int type,
  	return 0;
  }
  
@@ -8874,7 +9168,10 @@ index baeb05f3e..277bcf41b 100644
  	if (swim_readbit(base, DISK_IN)) {
  		struct floppy_struct *g;
  
-@@ -595,6 +2191,9 @@ static void setup_medium(struct floppy_state *fs)
++		swim_action(base, CLEAR_CHANGED);
++		fs->tells = swim_readbit(base, DISK_SAME);
+ 		fs->disk_in = 1;
+ 		fs->write_protected = swim_readbit(base, WRITE_PROT);
  		fs->type = swim_readbit(base, TWOMEG_MEDIA) ?
  			   HD_MEDIA : DD_MEDIA;
  		fs->head_number = swim_readbit(base, SINGLE_SIDED) ? 1 : 2;
@@ -8884,17 +9181,34 @@ index baeb05f3e..277bcf41b 100644
  		get_floppy_geometry(fs, 0, &g);
  		fs->total_secs = g->size;
  		fs->secpercyl = g->head * g->sect;
-@@ -626,8 +2225,7 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
+@@ -619,17 +2257,21 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
+ 
+ 	swim_drive(base, fs->location);
+ 
+-	if (fs->ejected)
++	if (swim_changed(fs) && fs->ref_count > 1)
++		fs->changed = true;
++	if (fs->ejected && !fs->changed)
+ 		setup_medium(fs);
+ 	if (!fs->disk_in) {
+ 		err = -ENXIO;
  		goto out;
  	}
  
 -	swim_motor(base, ON);
 -	swim_action(base, SETMFM);
-+	swim_mode_for(fs);
- 	msleep(30);
- 	swim_READY_timeout(base);
+-	msleep(30);
+-	swim_READY_timeout(base);
++	/* (O_NONBLOCK, to look if it's still in: the motor stays as it is) */
++	if (!(mode & BLK_OPEN_NDELAY)) {
++		swim_mode_for(fs);
++		msleep(30);
++		swim_READY_timeout(base);
++	}
  
-@@ -639,8 +2237,7 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
+ 	set_capacity(fs->disk, fs->total_secs);
+ 
+@@ -639,8 +2281,7 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
  	if (mode & (BLK_OPEN_READ | BLK_OPEN_WRITE)) {
  		if (disk_check_media_change(disk) && fs->disk_in)
  			fs->ejected = 0;
@@ -8904,15 +9218,24 @@ index baeb05f3e..277bcf41b 100644
  			err = -EROFS;
  			goto out;
  		}
-@@ -682,6 +2279,7 @@ static void floppy_release(struct gendisk *disk)
+@@ -653,6 +2294,7 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
  		--fs->ref_count;
  
  	if (fs->ref_count == 0) {
++		fs->changed = false;
+ 		swim_motor(base, OFF);
+ 		swim_drive(base, NO_DRIVE);
+ 	}
+@@ -682,6 +2324,8 @@ static void floppy_release(struct gendisk *disk)
+ 		--fs->ref_count;
+ 
+ 	if (fs->ref_count == 0) {
++		fs->changed = false;
 +		swim_tcache_drop();
  		swim_drive(base, fs->location);
  		swim_motor(base, OFF);
  		swim_drive(base, NO_DRIVE);
-@@ -700,6 +2298,7 @@ static int floppy_ioctl(struct block_device *bdev, blk_mode_t mode,
+@@ -700,6 +2344,7 @@ static int floppy_ioctl(struct block_device *bdev, blk_mode_t mode,
  
  	switch (cmd) {
  	case FDEJECT:
@@ -8920,7 +9243,7 @@ index baeb05f3e..277bcf41b 100644
  		mutex_lock(&swim_mutex);
  		if (fs->ref_count == -1 || fs->ref_count == 1)
  			err = floppy_eject(fs);
-@@ -708,12 +2307,77 @@ static int floppy_ioctl(struct block_device *bdev, blk_mode_t mode,
+@@ -708,12 +2353,77 @@ static int floppy_ioctl(struct block_device *bdev, blk_mode_t mode,
  		mutex_unlock(&swim_mutex);
  		return err;
  
@@ -9000,7 +9323,7 @@ index baeb05f3e..277bcf41b 100644
  	return -ENOTTY;
  }
  
-@@ -822,7 +2486,8 @@ static int swim_floppy_init(struct platform_device *pdev)
+@@ -822,7 +2532,8 @@ static int swim_floppy_init(struct platform_device *pdev)
  	int drive;
  	struct swim __iomem *base = swd->base;
  
@@ -9010,7 +9333,7 @@ index baeb05f3e..277bcf41b 100644
  
  	swim_set_parameters(base);
  
-@@ -872,6 +2537,12 @@ static int swim_floppy_init(struct platform_device *pdev)
+@@ -872,6 +2583,12 @@ static int swim_floppy_init(struct platform_device *pdev)
  		if (err)
  			goto exit_put_disks;
  		swd->unit[drive].registered = true;
@@ -9023,7 +9346,7 @@ index baeb05f3e..277bcf41b 100644
  	}
  
  	return 0;
-@@ -953,10 +2624,17 @@ static void swim_remove(struct platform_device *dev)
+@@ -953,10 +2670,17 @@ static void swim_remove(struct platform_device *dev)
  
  	unregister_blkdev(FLOPPY_MAJOR, "fd");
  
@@ -9044,6 +9367,37 @@ index baeb05f3e..277bcf41b 100644
  
  	res = platform_get_resource(dev, IORESOURCE_MEM, 0);
  	if (res)
+@@ -965,9 +2689,30 @@ static void swim_remove(struct platform_device *dev)
+ 	kfree(swd);
+ }
+ 
++/*
++ * The chip back as it was at power on, the motors off and an IWM: at a
++ * restart the ROM waits for that, for ever on an SE/30.
++ */
++static void swim_shutdown(struct platform_device *dev)
++{
++	struct swim_priv *swd = platform_get_drvdata(dev);
++	int drive;
++
++	mutex_lock(&swim_mutex);
++	for (drive = 0; drive < swd->floppy_count; drive++) {
++		swim_drive(swd->base, swd->unit[drive].location);
++		swim_motor(swd->base, OFF);
++	}
++	swim_drive(swd->base, NO_DRIVE);
++	if (!swim_in_iwm)
++		swim_enter_iwm(swd->base);
++	mutex_unlock(&swim_mutex);
++}
++
+ static struct platform_driver swim_driver = {
+ 	.probe  = swim_probe,
+ 	.remove = swim_remove,
++	.shutdown = swim_shutdown,
+ 	.driver = {
+ 		.name	= CARDNAME,
+ 	},
 diff --git a/drivers/block/swim_asm.S b/drivers/block/swim_asm.S
 index 489512a0f..326cdeb0c 100644
 --- a/drivers/block/swim_asm.S
@@ -9468,6 +9822,38 @@ index 000000000..c832496ff
 +module_exit(pb1light_exit);
 +MODULE_DESCRIPTION("PowerBook 170 brightness control");
 +MODULE_LICENSE("GPL");
+diff --git a/drivers/macintosh/via-macii.c b/drivers/macintosh/via-macii.c
+index b6ddf1d47..f90b4d42b 100644
+--- a/drivers/macintosh/via-macii.c
++++ b/drivers/macintosh/via-macii.c
+@@ -394,18 +394,15 @@ static irqreturn_t macii_interrupt(int irq, void *arg)
+ 
+ 		x = via[SR];
+ 
+-		if (!(status & CTLR_IRQ)) {
+-			/* /CTLR_IRQ asserted in idle state means we must
+-			 * read an autopoll reply from the transceiver buffer.
+-			 */
+-			macii_state = reading;
+-			*reply_ptr = x;
+-			reply_len = 1;
+-		} else {
+-			/* bus timeout */
+-			reply_len = 0;
+-			break;
+-		}
++		/* A shift register interrupt in idle state means there is an
++		 * autopoll reply to read from the transceiver buffer. Mac OS
++		 * reads it without a look at /CTLR_IRQ, which may be high
++		 * here. If there's no reply after all, /CTLR_IRQ says so
++		 * after the next byte (bus_timeout).
++		 */
++		macii_state = reading;
++		*reply_ptr = x;
++		reply_len = 1;
+ 
+ 		/* set ADB state = even for first data byte */
+ 		via[B] = (via[B] & ~ST_MASK) | ST_EVEN;
 diff --git a/drivers/macintosh/via-pmu-pb1.c b/drivers/macintosh/via-pmu-pb1.c
 new file mode 100644
 index 000000000..b273b7831
@@ -10522,7 +10908,7 @@ index 6afbd5936..06743c0c2 100644
  	 * Disable arbitration, etc. since the host adapter obviously
  	 * lost, and tell an interrupted NCR5380_select() to restart.
 diff --git a/drivers/scsi/mac_scsi.c b/drivers/scsi/mac_scsi.c
-index a86bd839d..fe3b48a22 100644
+index a86bd839d..af071c4d7 100644
 --- a/drivers/scsi/mac_scsi.c
 +++ b/drivers/scsi/mac_scsi.c
 @@ -21,6 +21,8 @@
@@ -11257,7 +11643,42 @@ index a86bd839d..fe3b48a22 100644
  
  	if (hostdata->flags & FLAG_NO_PSEUDO_DMA || resid < setup_use_pdma)
  		return 0;
-@@ -469,6 +871,8 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
+@@ -439,10 +841,34 @@ static struct scsi_host_template mac_scsi_template = {
+ 	.max_sectors		= 128,
+ };
+ 
++/*
++ * With no drive to terminate it, the bus of a compact Mac floats: lines read as
++ * asserted, arbitration times out and targets that aren't there seem to
++ * reselect us, for minutes. (An SE/30 without its disk: status 0x34, data 0x37.)
++ * A bus with nothing going on reads all clear, but for the parity line. Give it
++ * 300 ms.
++ */
++static bool __init macscsi_bus_idle(struct NCR5380_hostdata *hostdata,
++				    u8 *status, u8 *data)
++{
++	int i;
++
++	for (i = 0; i < 100; i++) {
++		*status = NCR5380_read(STATUS_REG) & ~(SR_RST | SR_DBP);
++		*data = NCR5380_read(CURRENT_SCSI_DATA_REG);
++		if (!*status && !*data)
++			return true;
++		mdelay(3);
++	}
++	return false;
++}
++
+ static int __init mac_scsi_probe(struct platform_device *pdev)
+ {
+ 	struct Scsi_Host *instance;
+ 	struct NCR5380_hostdata *hostdata;
++	u8 status, data;
++	bool idle;
+ 	int error;
+ 	int host_flags = 0;
+ 	struct resource *irq, *pio_mem, *pdma_mem = NULL;
+@@ -469,6 +895,8 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
  		mac_scsi_template.sg_tablesize = setup_sg_tablesize;
  	if (setup_hostid >= 0)
  		mac_scsi_template.this_id = setup_hostid & 7;
@@ -11266,7 +11687,7 @@ index a86bd839d..fe3b48a22 100644
  
  	if (macintosh_config->ident == MAC_MODEL_IIFX)
  		mac_scsi_template.sg_tablesize = 1;
-@@ -494,7 +898,7 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
+@@ -494,7 +922,7 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
  
  	host_flags |= setup_toshiba_delay > 0 ? FLAG_TOSHIBA_DELAY : 0;
  
@@ -11275,7 +11696,7 @@ index a86bd839d..fe3b48a22 100644
  		host_flags |= FLAG_DMA_FIXUP;
  
  	error = NCR5380_init(instance, host_flags | FLAG_LATE_DMA_SETUP);
-@@ -506,6 +910,8 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
+@@ -506,9 +934,20 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
  		                    "NCR5380", instance);
  		if (error)
  			goto fail_irq;
@@ -11283,20 +11704,36 @@ index a86bd839d..fe3b48a22 100644
 +		irq_set_status_flags(instance->irq, IRQ_DISABLE_UNLAZY);
  	}
  
- 	NCR5380_maybe_reset_bus(instance);
-@@ -516,6 +922,11 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
+-	NCR5380_maybe_reset_bus(instance);
++	idle = macscsi_bus_idle(hostdata, &status, &data);
++	if (!idle && (status & SR_BSY)) {
++		/* perhaps a target left in the middle of a command */
++		NCR5380_maybe_reset_bus(instance);
++		idle = macscsi_bus_idle(hostdata, &status, &data);
++	}
++	if (!idle)
++		shost_printk(KERN_WARNING, instance,
++			     "bus never idle (status 0x%02x, data 0x%02x): no drive, or no terminator? Not scanned\n",
++			     status, data);
+ 
+ 	error = scsi_add_host(instance, NULL);
+ 	if (error)
+@@ -516,7 +955,13 @@ static int __init mac_scsi_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, instance);
  
+-	scsi_scan_host(instance);
 +#ifdef CPU_M68020_OR_M68030
 +	if (hostdata->pdma_io)
 +		WRITE_ONCE(m68k_buserr_rerun, macscsi_berr_rerun);
 +#endif
 +
- 	scsi_scan_host(instance);
++	if (idle)
++		scsi_scan_host(instance);
  	return 0;
  
-@@ -533,6 +944,9 @@ static void __exit mac_scsi_remove(struct platform_device *pdev)
+ fail_host:
+@@ -533,6 +978,9 @@ static void __exit mac_scsi_remove(struct platform_device *pdev)
  {
  	struct Scsi_Host *instance = platform_get_drvdata(pdev);
  
@@ -12359,6 +12796,104 @@ index 913484fcf..abda2222a 100644
  int tty_write_lock(struct tty_struct *tty, bool ndelay)
  {
  	if (!mutex_trylock(&tty->atomic_write_lock)) {
+diff --git a/drivers/tty/vt/defkeymap.c_shipped b/drivers/tty/vt/defkeymap.c_shipped
+index 6af7bf8d5..8c9c93767 100644
+--- a/drivers/tty/vt/defkeymap.c_shipped
++++ b/drivers/tty/vt/defkeymap.c_shipped
+@@ -22,7 +22,7 @@ unsigned short plain_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf01c,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf118,	0xf601,	0xf602,	0xf117,	0xf600,	0xf119,	0xf115,	0xf116,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+@@ -57,7 +57,7 @@ static unsigned short shift_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf200,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf20b,	0xf601,	0xf602,	0xf117,	0xf600,	0xf20a,	0xf115,	0xf116,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+@@ -92,7 +92,7 @@ static unsigned short altgr_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf200,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf118,	0xf601,	0xf602,	0xf117,	0xf600,	0xf119,	0xf115,	0xf116,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+@@ -117,7 +117,7 @@ static unsigned short ctrl_map[NR_KEYS] = {
+ 	0xf011,	0xf017,	0xf005,	0xf012,	0xf014,	0xf019,	0xf015,	0xf009,
+ 	0xf00f,	0xf010,	0xf01b,	0xf01d,	0xf201,	0xf702,	0xf001,	0xf013,
+ 	0xf004,	0xf006,	0xf007,	0xf008,	0xf00a,	0xf00b,	0xf00c,	0xf200,
+-	0xf007,	0xf000,	0xf700,	0xf01c,	0xf01a,	0xf018,	0xf003,	0xf016,
++	0xf007,	0xf01b,	0xf700,	0xf01c,	0xf01a,	0xf018,	0xf003,	0xf016,
+ 	0xf002,	0xf00e,	0xf00d,	0xf200,	0xf20e,	0xf07f,	0xf700,	0xf30c,
+ 	0xf703,	0xf000,	0xf207,	0xf100,	0xf101,	0xf102,	0xf103,	0xf104,
+ 	0xf105,	0xf106,	0xf107,	0xf108,	0xf109,	0xf208,	0xf204,	0xf307,
+@@ -127,7 +127,7 @@ static unsigned short ctrl_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf01c,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf118,	0xf601,	0xf602,	0xf117,	0xf600,	0xf119,	0xf115,	0xf116,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+@@ -162,7 +162,7 @@ static unsigned short shift_ctrl_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf200,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf118,	0xf601,	0xf602,	0xf117,	0xf600,	0xf119,	0xf115,	0xf116,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+@@ -197,7 +197,7 @@ static unsigned short alt_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf01c,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf118,	0xf210,	0xf211,	0xf117,	0xf600,	0xf119,	0xf115,	0xf116,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+@@ -232,7 +232,7 @@ static unsigned short ctrl_alt_map[NR_KEYS] = {
+ 	0xf30e,	0xf702,	0xf30d,	0xf200,	0xf701,	0xf205,	0xf114,	0xf603,
+ 	0xf118,	0xf601,	0xf602,	0xf117,	0xf600,	0xf119,	0xf115,	0xf20c,
+ 	0xf11a,	0xf10c,	0xf10d,	0xf11b,	0xf11c,	0xf110,	0xf311,	0xf11d,
+-	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
++	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf702,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+ 	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,	0xf200,
+diff --git a/drivers/tty/vt/defkeymap.map b/drivers/tty/vt/defkeymap.map
+index 37f1ac6dd..7f8a6d157 100644
+--- a/drivers/tty/vt/defkeymap.map
++++ b/drivers/tty/vt/defkeymap.map
+@@ -91,7 +91,7 @@ keycode  40 = apostrophe       quotedbl
+ 	control keycode  40 = Control_g       
+ 	alt     keycode  40 = Meta_apostrophe 
+ keycode  41 = grave            asciitilde      
+-	control keycode  41 = nul             
++	control keycode  41 = Escape          
+ 	alt     keycode  41 = Meta_grave      
+ keycode  42 = Shift           
+ keycode  43 = backslash        bar             
+@@ -257,7 +257,7 @@ keycode 121 =
+ keycode 122 =
+ keycode 123 =
+ keycode 124 =
+-keycode 125 =
++keycode 125 = Control         
+ keycode 126 =
+ keycode 127 =
+ string F1 = "\033[[A"
 diff --git a/drivers/tty/vt/vt.c b/drivers/tty/vt/vt.c
 index 2d6c868e1..9b640691e 100644
 --- a/drivers/tty/vt/vt.c
@@ -12668,7 +13203,7 @@ index d7890e119..7694cbc32 100644
  				     -count);
  			__fbcon_clear(vc, t, 0, count, vc->vc_cols);
 diff --git a/drivers/video/fbdev/macfb.c b/drivers/video/fbdev/macfb.c
-index ef3d2304e..021e55975 100644
+index ef3d2304e..a30d16358 100644
 --- a/drivers/video/fbdev/macfb.c
 +++ b/drivers/video/fbdev/macfb.c
 @@ -496,9 +496,147 @@ static int macfb_setcolreg(unsigned regno, unsigned red, unsigned green,
@@ -12838,6 +13373,26 @@ index ef3d2304e..021e55975 100644
  			break;
  
  		/*
+@@ -870,6 +1019,19 @@ static int __init macfb_init(void)
+ 			break;
+ 		}
+ 
++	/*
++	 * The SE/30's own screen, which looks like a card in slot E: 1 bit
++	 * deep, rows exactly its width. As on the PowerBook 170 above.
++	 */
++	if (macintosh_config->ident == MAC_MODEL_SE30 &&
++	    (mac_bi_data.videoaddr & 0xff000000) == 0xfe000000 &&
++	    macfb_defined.bits_per_pixel == 1) {
++		strscpy(macfb_fix.id, "SE/30");
++		fb_info.flags |= FBINFO_READS_FAST;
++		macfb_whole_rows = macfb_fix.line_length * 8 ==
++				   macfb_defined.xres;
++	}
++
+ 	fb_info.fbops		= &macfb_ops;
+ 	fb_info.var		= macfb_defined;
+ 	fb_info.fix		= macfb_fix;
 diff --git a/drivers/video/fbdev/macplusfb.c b/drivers/video/fbdev/macplusfb.c
 new file mode 100644
 index 000000000..2217f53d9
