@@ -45,6 +45,7 @@ echo "stage2: $s2 bytes, ends at 0x$end (limit 0x3C4000)"
 # zopfli writes standard gzip, just smaller than gzip -9
 gz() { zopfli --gzip -i${ZOPFLI_ITER:-15} -c "$1"; }
 be32() { printf "$(printf '\\%03o' $(($1 >> 24 & 255)) $(($1 >> 16 & 255)) $(($1 >> 8 & 255)) $(($1 & 255)))"; }
+[ $# -gt 0 ] || exit 0	# (only the loader)
 klen=$(( 0x$(${P}nm $KO/vmlinux | awk '/ __bss_start$/{print $1}') - 0x1000 ))
 if [ -n "$PB170" ]; then
   # (the ELF kernel: Debian's binutils)
