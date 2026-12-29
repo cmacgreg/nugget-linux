@@ -2165,7 +2165,7 @@ index bb42531..f947388 100644
  	write(2, "\7", 1);
  #endif
 diff --git a/src/drivers/scr_fb.c b/src/drivers/scr_fb.c
-index 898120d..e11d3a2 100644
+index 898120d..d9dce43 100644
 --- a/src/drivers/scr_fb.c
 +++ b/src/drivers/scr_fb.c
 @@ -118,6 +118,10 @@ fail:
@@ -2179,29 +2179,29 @@ index 898120d..e11d3a2 100644
  /* open linux framebuffer*/
  static PSD
  open_linuxfb(PSD psd)
-@@ -224,7 +228,12 @@ open_linuxfb(PSD psd)
+@@ -224,6 +228,7 @@ open_linuxfb(PSD psd)
  #endif
  
  	/* mmap framebuffer into this address space*/
--	psd->size = (psd->size + extra) & ~extra;		/* extend to page boundary*/
-+#if !LINUX_SPARC && !LINUX_BLACKFIN && !UCLINUX
-+	/* mmap starts at the page the screen is in: not always its first byte
-+	 * (a Mac SE/30's is at 0x40, the Display Card's at 0xA00)*/
-+	fb_off = fb_fix.smem_start & extra;
-+#endif
-+	psd->size = (psd->size + fb_off + extra) & ~extra;	/* extend to page boundary*/
++	psd->size += fb_fix.smem_start & extra;
+ 	psd->size = (psd->size + extra) & ~extra;		/* extend to page boundary*/
  
  #if LINUX_SPARC
- #define CG3_MMAP_OFFSET 0x4000000
-@@ -256,6 +265,7 @@ open_linuxfb(PSD psd)
+@@ -256,6 +261,13 @@ open_linuxfb(PSD psd)
  		EPRINTF("Error mmaping %s: %m\n", MW_PATH_FRAMEBUFFER);
  		goto fail;
  	}
++#if !LINUX_SPARC
++	/* With an MMU the mapping starts at the page the screen is in, not at its
++	 * first byte (a Mac SE/30's is 0x40 in, the Display Card's 0xA00); without
++	 * one it's the screen's own address, and this is 0*/
++	fb_off = (fb_fix.smem_start - (unsigned long)psd->addr) & extra;
 +	psd->addr = (unsigned char *)psd->addr + fb_off;
++#endif
  
  	/* save original palette*/
  	ioctl_getpalette(0, 16, saved_red, saved_green, saved_blue);
-@@ -285,7 +295,7 @@ fb_close(PSD psd)
+@@ -285,7 +297,7 @@ fb_close(PSD psd)
  	ioctl_setpalette(0, 16, saved_red, saved_green, saved_blue);
    
  	/* unmap framebuffer*/
