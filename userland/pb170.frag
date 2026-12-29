@@ -22,3 +22,5 @@ CONFIG_MKFS_EXT2=y
 CONFIG_BASE64=y
 # Formatting floppies (the driver's FDFMTTRK)
 CONFIG_FDFORMAT=y
+# The Mac's own name, set at startup (/etc/hello)
+CONFIG_HOSTNAME=y

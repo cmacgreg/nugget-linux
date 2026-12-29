@@ -31,6 +31,9 @@ tar xf ~/src/busybox-$BB_VER.tar.bz2 && cd busybox-$BB_VER
 patch -s -p1 < $U/busybox-ls.patch
 # eject: with no device named, the floppy
 patch -s -p1 < $U/busybox-eject.patch
+# httpd: / gave 404 with CGI but no passwords (index.html cut off the name,
+# and put back only with passwords)
+patch -s -p1 < $U/busybox-httpd.patch
 /src/linux/scripts/kconfig/merge_config.sh -m -Q -O . $FRAGS >/dev/null
 yes "" | make ARCH=m68k CROSS_COMPILE=$CROSS oldconfig >/dev/null
 make ARCH=m68k CROSS_COMPILE=$CROSS -j$(nproc) busybox_unstripped busybox.links 2>&1 | grep -E "error|Error" || true
@@ -123,9 +126,10 @@ if [ -n "$NET" ]; then
   [ -n "$PB170" ] || install -m 755 $U/eth-up $R/bin/eth-up
   # (the root is read-only: net-up and eth-up write the name server here)
   ln -sf /tmp/resolv.conf $R/etc/resolv.conf
-  printf '127.0.0.1\tlocalhost\n10.0.2.15\t%s\n' $([ -n "$PB170" ] && echo pb170 || echo macplus) > $R/etc/hosts
+  printf '127.0.0.1\tlocalhost\n10.0.2.15\t%s\n' $([ -n "$PB170" ] && echo @H@ || echo macplus) > $R/etc/hosts
   mkdir -p $R/www/cgi-bin
-  install -m 644 $U/www/index.html $R/www/index.html
+  # (the PB170 build's page: @MAC@, and @H@ in hosts, filled in by /etc/hello)
+  install -m 644 $U/www/index${PB170:+-pb170}.html $R/www/index.html
   install -m 755 $U/www/fetch.cgi $R/www/cgi-bin/fetch
 fi
 # /etc/banner: clear the console, then the Nugget Linux banner (asciilogo.txt
@@ -147,7 +151,7 @@ export PS1='macplus:\w# '
 PRO
 if [ -n "$PB170" ]; then
   # The same disk starts other 68030 Macs: /etc/mac says which this is, for
-  # the prompt and the line under the banner.
+  # the prompt, the line under the banner, the hostname and the web page.
   cat > $R/etc/mac <<'MAC'
 while read k m; do [ "$k" = Model: ] && break; done 2>/dev/null </proc/hardware
 case "$m" in
@@ -165,6 +169,8 @@ MAC
   cat > $R/etc/hello <<'HELLO'
 . /etc/mac
 echo "Nugget Linux on the $MAC. Command = Ctrl, Option = Alt, Command-\` = Esc."
+hostname $H
+[ ! -f /etc/hosts ] || sed -i "s|@H@|$H|; s|@MAC@|$MAC|" /etc/hosts /www/index.html
 HELLO
   sed -i "s|/bin/echo 'Nugget Linux on the Macintosh Plus.*|/bin/sh /etc/hello|" $R/etc/inittab
 fi
