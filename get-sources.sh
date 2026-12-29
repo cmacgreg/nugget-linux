@@ -4,7 +4,7 @@
 #   src/linux              mainline Linux + patches/linux-7.4-macplus.patch
 #   desktop/microwindows   Microwindows + desktop/microwindows.patch
 #   hfs/hfsutils-3.2.6     hfsutils + hfs/hfsutils.patch
-#   src/e2fsprogs          e2fsck 1.41.14, for the PowerBook 170's set
+#   src/e2fsprogs          e2fsck 1.41.14, for the 68030 Macs' set
 #   src/pdisk              NetBSD's pdisk, for the same (Mac partition maps)
 # A tree that's there already is left alone: remove it to have it again.
 # (BusyBox and uClibc-ng the build downloads itself.)

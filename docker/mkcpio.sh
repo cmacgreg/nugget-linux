@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage (in container): mkcpio.sh ROOTFS_DIR OUT_CPIO
-# The PowerBook 170's root: ROOTFS_DIR as an (uncompressed) cpio for the
+# The 68030 Macs' root: ROOTFS_DIR as an (uncompressed) cpio for the
 # kernel to unpack as an initrd, files owned by root. The kernel doesn't
 # mount devtmpfs on an initramfs root, so the device nodes init needs are
 # added here, and the inittab is build-userland.sh's with,
@@ -8,7 +8,7 @@
 set -e
 ROOT=$1; OUT=$2
 mkdir -p "$(dirname "$OUT")"
-K=/home/build/work/kbuild-pb170${NET:+-net}
+K=/home/build/work/kbuild-mac68030${NET:+-net}
 T=/tmp/cpio-root
 rm -rf $T && cp -a "$ROOT" $T
 grep -q "/etc/hello" $T/etc/inittab	# (the line under the banner: which Mac)

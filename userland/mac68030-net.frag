@@ -1,4 +1,4 @@
-# PowerBook 170 two-disk set (PB170=1 NET=1), merged last: unpacking what was
+# 68030 Macs' two-disk set (MAC68030=1 NET=1), merged last: unpacking what was
 # downloaded, and finding and looking at files. (Not on the single disk, for 4 MB.)
 CONFIG_TAR=y
 CONFIG_FEATURE_TAR_CREATE=y

@@ -4391,6 +4391,213 @@ index 0abcf994c..4f10cdca4 100644
  cpuflags-$(CONFIG_M5441x)	= $(call cc-option,-mcpu=54455,-mcfv4e)
  cpuflags-$(CONFIG_M54xx)	= $(call cc-option,-mcpu=5475,-m5200)
  cpuflags-$(CONFIG_M5407)	= $(call cc-option,-mcpu=5407,-m5200)
+diff --git a/arch/m68k/configs/mac68030_defconfig b/arch/m68k/configs/mac68030_defconfig
+new file mode 100644
+index 000000000..0f5b8a6a5
+--- /dev/null
++++ b/arch/m68k/configs/mac68030_defconfig
+@@ -0,0 +1,163 @@
++# CONFIG_LOCALVERSION_AUTO is not set
++CONFIG_DEFAULT_HOSTNAME="mac"
++CONFIG_LOG_BUF_SHIFT=12
++CONFIG_BLK_DEV_INITRD=y
++# (the floppy's root is a gzip stream: floppy/stage2.c)
++CONFIG_RD_GZIP=y
++# CONFIG_RD_BZIP2 is not set
++# CONFIG_RD_LZMA is not set
++# CONFIG_RD_XZ is not set
++# CONFIG_RD_LZO is not set
++# CONFIG_RD_LZ4 is not set
++# CONFIG_RD_ZSTD is not set
++CONFIG_CC_OPTIMIZE_FOR_SIZE=y
++CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y
++CONFIG_BASE_SMALL=y
++CONFIG_EXPERT=y
++# CONFIG_MULTIUSER is not set
++# CONFIG_FHANDLE is not set
++# CONFIG_SIGNALFD is not set
++# CONFIG_TIMERFD is not set
++# CONFIG_EVENTFD is not set
++# CONFIG_AIO is not set
++# CONFIG_IO_URING is not set
++# CONFIG_ADVISE_SYSCALLS is not set
++# CONFIG_MEMBARRIER is not set
++# CONFIG_FUTEX is not set
++# CONFIG_RSEQ is not set
++# CONFIG_CROSS_MEMORY_ATTACH is not set
++# CONFIG_KALLSYMS is not set
++# The mainline Mac port with an MMU; 68030 only (the PowerBook 140-180)
++CONFIG_MAC=y
++# A tick costs about 1.6 ms here: 50 a second leave 1.1x more CPU than 100
++CONFIG_HZ=50
++CONFIG_M68030=y
++# Macs without a 68881/68882 (PowerBook 140 and 145, LC II): 16 KB of RAM
++CONFIG_M68KFPU_EMU=y
++CONFIG_MAC_4MB=y
++# CONFIG_M68020 is not set
++# CONFIG_M68040 is not set
++# CONFIG_M68060 is not set
++# CONFIG_NUBUS is not set
++# The SWIM floppy drive. The desktop reads and writes Mac floppies itself
++# (libhfs), so no file systems and no SCSI here: they are in mac68030_net.config,
++# and this kernel, with the desktop, is for 4 MB
++CONFIG_BLOCK=y
++# CONFIG_BLOCK_LEGACY_AUTOLOAD is not set
++# CONFIG_BLK_DEBUG_FS is not set
++CONFIG_PARTITION_ADVANCED=y
++# CONFIG_MAC_PARTITION is not set
++# CONFIG_MSDOS_PARTITION is not set
++# CONFIG_EFI_PARTITION is not set
++# CONFIG_MQ_IOSCHED_DEADLINE is not set
++# CONFIG_MQ_IOSCHED_KYBER is not set
++CONFIG_BLK_DEV_SWIM=y
++# Nugget's own programs for the Plus (bFLT)
++CONFIG_BINFMT_FLAT=y
++# CONFIG_COREDUMP is not set
++# CONFIG_ELF_CORE is not set
++# CONFIG_SHMEM is not set
++# CONFIG_CACHESTAT_SYSCALL is not set
++# CONFIG_SWAP is not set
++CONFIG_SLUB_TINY=y
++# CONFIG_COMPACTION is not set
++# CONFIG_MIGRATION is not set
++# CONFIG_VM_EVENT_COUNTERS is not set
++CONFIG_DEVTMPFS=y
++CONFIG_DEVTMPFS_MOUNT=y
++# CONFIG_FW_LOADER is not set
++CONFIG_ADB=y
++CONFIG_ADB_MACII=y
++# CONFIG_ADB_IOP is not set
++CONFIG_ADB_PMU_PB1=y
++# The LC II's keyboard and mouse (Egret)
++CONFIG_ADB_CUDA=y
++# The brightness slider
++CONFIG_PB1_LIGHT=y
++CONFIG_INPUT_ADBHID=y
++CONFIG_INPUT=y
++CONFIG_INPUT_EVDEV=y
++# CONFIG_INPUT_MOUSE is not set
++# CONFIG_INPUT_KEYBOARD is not set
++# The console bell
++CONFIG_INPUT_MISC=y
++CONFIG_INPUT_M68K_BEEP=y
++# CONFIG_SERIO is not set
++CONFIG_VT=y
++CONFIG_VT_CONSOLE=y
++CONFIG_CONSOLE_TRANSLATIONS=y
++# CONFIG_VT_HW_CONSOLE_BINDING is not set
++# CONFIG_UNIX98_PTYS is not set
++CONFIG_SERIAL_MACPLUS_SCC=y
++CONFIG_MAC_SCC_FIQ=y
++# CONFIG_HW_RANDOM is not set
++# CONFIG_DEVMEM is not set
++# CONFIG_NVRAM is not set
++CONFIG_FB=y
++CONFIG_FB_MAC=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FRAMEBUFFER_CONSOLE_LEGACY_ACCELERATION=y
++CONFIG_FONTS=y
++# CONFIG_FONT_6x11 is not set
++CONFIG_FONT_TAMZEN_6x12=y
++# CONFIG_FONT_8x8 is not set
++# CONFIG_FONT_8x16 is not set
++# CONFIG_LOGO is not set
++# CONFIG_DNOTIFY is not set
++# CONFIG_INOTIFY_USER is not set
++CONFIG_PROC_FS=y
++CONFIG_PROC_HARDWARE=y
++# CONFIG_PROC_PAGE_MONITOR is not set
++# CONFIG_SYSCTL is not set
++# CONFIG_SYSFS is not set
++# CONFIG_SYMBOLIC_ERRNAME is not set
++# CONFIG_DEBUG_MISC is not set
++# CONFIG_DEBUG_BUGVERBOSE is not set
++CONFIG_PANIC_ON_OOPS=y
++CONFIG_BOOTPARAM=y
++# The root is the initrd when the loader gives one (the floppy loader,
++# floppy/stage2.c, or EMILE's floppy): its /sbin/init runs. With none
++# (EMILE from the disk) the kernel mounts root=, the ext2 root on sda1,
++# read-only: the disk's /etc/rc.root checks it, then mounts it read-write.
++# (coherent_pool: 128 KB otherwise, for atomic DMA allocations: none here)
++CONFIG_BOOTPARAM_STRING="console=tty0 rdinit=/sbin/init root=/dev/sda1 ro fbcon=margin:1 slub_max_order=0 coherent_pool=4K"
++# EMILE's "args" (on the disk, /boot/emile.conf) go after these: a later
++# parameter overrides, e.g. mac_scsi.setup_use_pdma=512 to try PDMA
++CONFIG_BOOTPARAM_EXTEND=y
++# MAME's SCC never reports Tx empty: early printk would hang there
++# CONFIG_EARLY_PRINTK is not set
++CONFIG_INIT_STACK_NONE=y
++# CONFIG_SECCOMP is not set
++# CONFIG_HID_SUPPORT is not set
++# CONFIG_USB_SUPPORT is not set
++# CONFIG_HWMON is not set
++# CONFIG_NVMEM is not set
++# CONFIG_DEBUG_KERNEL is not set
++# The desktop: /dev/fb0; /dev/input/mice (it adds movement up while the reader
++# is busy, where evdev would drop events once its buffer is full); epoll, which
++# its server waits with; Unix sockets between it and the programs; the BSD ptys
++# (/dev/ptyp0) for Terminal
++CONFIG_FB_DEVICE=y
++CONFIG_INPUT_MOUSEDEV=y
++# CONFIG_INPUT_MOUSEDEV_PSAUX is not set
++CONFIG_INPUT_MOUSEDEV_SCREEN_X=640
++CONFIG_INPUT_MOUSEDEV_SCREEN_Y=400
++CONFIG_EPOLL=y
++CONFIG_POSIX_TIMERS=y
++CONFIG_LEGACY_PTYS=y
++CONFIG_LEGACY_PTY_COUNT=4
++CONFIG_NET=y
++CONFIG_UNIX=y
++# CONFIG_UNIX_DIAG is not set
++# CONFIG_INET is not set
++# CONFIG_NET_RX_BUSY_POLL is not set
++# CONFIG_NETFILTER is not set
++# CONFIG_ETHTOOL_NETLINK is not set
++# CONFIG_WIRELESS is not set
++# CONFIG_ETHERNET is not set
++# CONFIG_WLAN is not set
++# CONFIG_NET_9P is not set
++# CONFIG_NET_DEVLINK is not set
++# CONFIG_FAILOVER is not set
++# CONFIG_PAGE_POOL_STATS is not set
++# CONFIG_NETDEVICES is not set
+diff --git a/arch/m68k/configs/mac68030_net.config b/arch/m68k/configs/mac68030_net.config
+new file mode 100644
+index 000000000..5fec8ad55
+--- /dev/null
++++ b/arch/m68k/configs/mac68030_net.config
+@@ -0,0 +1,32 @@
++# The PowerBook 170's networking kernel (./make-floppy.sh pb170 net):
++# merged over mac68030_defconfig, for 6 MB: IPv4 over SLIP on a serial port, SCSI
++# and file systems.
++# The internal SCSI disk (NCR 5380), ext2 for Linux disks and HFS for Mac ones
++CONFIG_MAC_PARTITION=y
++CONFIG_SCSI=y
++# CONFIG_SCSI_PROC_FS is not set
++CONFIG_BLK_DEV_SD=y
++# CONFIG_BLK_DEV_BSG is not set
++CONFIG_MAC_SCSI=y
++CONFIG_EXT2_FS=y
++CONFIG_HFS_FS=y
++CONFIG_INET=y
++# CONFIG_INET_DIAG is not set
++CONFIG_INET_TABLE_PERTURB_ORDER=8
++# CONFIG_IPV6 is not set
++# CONFIG_XFRM_USER is not set
++# CONFIG_SYN_COOKIES is not set
++CONFIG_TCP_CONG_ADVANCED=y
++# CONFIG_TCP_CONG_BIC is not set
++# CONFIG_TCP_CONG_CUBIC is not set
++# CONFIG_TCP_CONG_WESTWOOD is not set
++# CONFIG_TCP_CONG_HTCP is not set
++CONFIG_DEFAULT_RENO=y
++# CONFIG_TCP_MD5SIG is not set
++# CONFIG_TCP_AO is not set
++CONFIG_NETDEVICES=y
++# CONFIG_NET_CORE is not set
++CONFIG_SLIP=y
++CONFIG_SLIP_COMPRESSED=y
++# CONFIG_SLIP_SMART is not set
++# CONFIG_SLIP_MODE_SLIP6 is not set
 diff --git a/arch/m68k/configs/macplus_defconfig b/arch/m68k/configs/macplus_defconfig
 new file mode 100644
 index 000000000..64cb00b06
@@ -4546,213 +4753,6 @@ index 000000000..c29c02ebc
 +# epoll: the desktop server waits with it (Nano-X srvmain.c): a select()
 +# set up and took down a wait on every fd, each time
 +CONFIG_EPOLL=y
-diff --git a/arch/m68k/configs/pb170_defconfig b/arch/m68k/configs/pb170_defconfig
-new file mode 100644
-index 000000000..5809fd3a7
---- /dev/null
-+++ b/arch/m68k/configs/pb170_defconfig
-@@ -0,0 +1,163 @@
-+# CONFIG_LOCALVERSION_AUTO is not set
-+CONFIG_DEFAULT_HOSTNAME="pb170"
-+CONFIG_LOG_BUF_SHIFT=12
-+CONFIG_BLK_DEV_INITRD=y
-+# (the floppy's root is a gzip stream: floppy/stage2.c)
-+CONFIG_RD_GZIP=y
-+# CONFIG_RD_BZIP2 is not set
-+# CONFIG_RD_LZMA is not set
-+# CONFIG_RD_XZ is not set
-+# CONFIG_RD_LZO is not set
-+# CONFIG_RD_LZ4 is not set
-+# CONFIG_RD_ZSTD is not set
-+CONFIG_CC_OPTIMIZE_FOR_SIZE=y
-+CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y
-+CONFIG_BASE_SMALL=y
-+CONFIG_EXPERT=y
-+# CONFIG_MULTIUSER is not set
-+# CONFIG_FHANDLE is not set
-+# CONFIG_SIGNALFD is not set
-+# CONFIG_TIMERFD is not set
-+# CONFIG_EVENTFD is not set
-+# CONFIG_AIO is not set
-+# CONFIG_IO_URING is not set
-+# CONFIG_ADVISE_SYSCALLS is not set
-+# CONFIG_MEMBARRIER is not set
-+# CONFIG_FUTEX is not set
-+# CONFIG_RSEQ is not set
-+# CONFIG_CROSS_MEMORY_ATTACH is not set
-+# CONFIG_KALLSYMS is not set
-+# The mainline Mac port with an MMU; 68030 only (the PowerBook 140-180)
-+CONFIG_MAC=y
-+# A tick costs about 1.6 ms here: 50 a second leave 1.1x more CPU than 100
-+CONFIG_HZ=50
-+CONFIG_M68030=y
-+# Macs without a 68881/68882 (PowerBook 140 and 145, LC II): 16 KB of RAM
-+CONFIG_M68KFPU_EMU=y
-+CONFIG_MAC_4MB=y
-+# CONFIG_M68020 is not set
-+# CONFIG_M68040 is not set
-+# CONFIG_M68060 is not set
-+# CONFIG_NUBUS is not set
-+# The SWIM floppy drive. The desktop reads and writes Mac floppies itself
-+# (libhfs), so no file systems and no SCSI here: they are in pb170_net.config,
-+# and this kernel, with the desktop, is for 4 MB
-+CONFIG_BLOCK=y
-+# CONFIG_BLOCK_LEGACY_AUTOLOAD is not set
-+# CONFIG_BLK_DEBUG_FS is not set
-+CONFIG_PARTITION_ADVANCED=y
-+# CONFIG_MAC_PARTITION is not set
-+# CONFIG_MSDOS_PARTITION is not set
-+# CONFIG_EFI_PARTITION is not set
-+# CONFIG_MQ_IOSCHED_DEADLINE is not set
-+# CONFIG_MQ_IOSCHED_KYBER is not set
-+CONFIG_BLK_DEV_SWIM=y
-+# Nugget's own programs for the Plus (bFLT)
-+CONFIG_BINFMT_FLAT=y
-+# CONFIG_COREDUMP is not set
-+# CONFIG_ELF_CORE is not set
-+# CONFIG_SHMEM is not set
-+# CONFIG_CACHESTAT_SYSCALL is not set
-+# CONFIG_SWAP is not set
-+CONFIG_SLUB_TINY=y
-+# CONFIG_COMPACTION is not set
-+# CONFIG_MIGRATION is not set
-+# CONFIG_VM_EVENT_COUNTERS is not set
-+CONFIG_DEVTMPFS=y
-+CONFIG_DEVTMPFS_MOUNT=y
-+# CONFIG_FW_LOADER is not set
-+CONFIG_ADB=y
-+CONFIG_ADB_MACII=y
-+# CONFIG_ADB_IOP is not set
-+CONFIG_ADB_PMU_PB1=y
-+# The LC II's keyboard and mouse (Egret)
-+CONFIG_ADB_CUDA=y
-+# The brightness slider
-+CONFIG_PB1_LIGHT=y
-+CONFIG_INPUT_ADBHID=y
-+CONFIG_INPUT=y
-+CONFIG_INPUT_EVDEV=y
-+# CONFIG_INPUT_MOUSE is not set
-+# CONFIG_INPUT_KEYBOARD is not set
-+# The console bell
-+CONFIG_INPUT_MISC=y
-+CONFIG_INPUT_M68K_BEEP=y
-+# CONFIG_SERIO is not set
-+CONFIG_VT=y
-+CONFIG_VT_CONSOLE=y
-+CONFIG_CONSOLE_TRANSLATIONS=y
-+# CONFIG_VT_HW_CONSOLE_BINDING is not set
-+# CONFIG_UNIX98_PTYS is not set
-+CONFIG_SERIAL_MACPLUS_SCC=y
-+CONFIG_MAC_SCC_FIQ=y
-+# CONFIG_HW_RANDOM is not set
-+# CONFIG_DEVMEM is not set
-+# CONFIG_NVRAM is not set
-+CONFIG_FB=y
-+CONFIG_FB_MAC=y
-+CONFIG_FRAMEBUFFER_CONSOLE=y
-+CONFIG_FRAMEBUFFER_CONSOLE_LEGACY_ACCELERATION=y
-+CONFIG_FONTS=y
-+# CONFIG_FONT_6x11 is not set
-+CONFIG_FONT_TAMZEN_6x12=y
-+# CONFIG_FONT_8x8 is not set
-+# CONFIG_FONT_8x16 is not set
-+# CONFIG_LOGO is not set
-+# CONFIG_DNOTIFY is not set
-+# CONFIG_INOTIFY_USER is not set
-+CONFIG_PROC_FS=y
-+CONFIG_PROC_HARDWARE=y
-+# CONFIG_PROC_PAGE_MONITOR is not set
-+# CONFIG_SYSCTL is not set
-+# CONFIG_SYSFS is not set
-+# CONFIG_SYMBOLIC_ERRNAME is not set
-+# CONFIG_DEBUG_MISC is not set
-+# CONFIG_DEBUG_BUGVERBOSE is not set
-+CONFIG_PANIC_ON_OOPS=y
-+CONFIG_BOOTPARAM=y
-+# The root is the initrd when the loader gives one (the floppy loader,
-+# floppy/stage2.c, or EMILE's floppy): its /sbin/init runs. With none
-+# (EMILE from the disk) the kernel mounts root=, the ext2 root on sda1,
-+# read-only: the disk's /etc/rc.root checks it, then mounts it read-write.
-+# (coherent_pool: 128 KB otherwise, for atomic DMA allocations: none here)
-+CONFIG_BOOTPARAM_STRING="console=tty0 rdinit=/sbin/init root=/dev/sda1 ro fbcon=margin:1 slub_max_order=0 coherent_pool=4K"
-+# EMILE's "args" (on the disk, /boot/emile.conf) go after these: a later
-+# parameter overrides, e.g. mac_scsi.setup_use_pdma=512 to try PDMA
-+CONFIG_BOOTPARAM_EXTEND=y
-+# MAME's SCC never reports Tx empty: early printk would hang there
-+# CONFIG_EARLY_PRINTK is not set
-+CONFIG_INIT_STACK_NONE=y
-+# CONFIG_SECCOMP is not set
-+# CONFIG_HID_SUPPORT is not set
-+# CONFIG_USB_SUPPORT is not set
-+# CONFIG_HWMON is not set
-+# CONFIG_NVMEM is not set
-+# CONFIG_DEBUG_KERNEL is not set
-+# The desktop: /dev/fb0; /dev/input/mice (it adds movement up while the reader
-+# is busy, where evdev would drop events once its buffer is full); epoll, which
-+# its server waits with; Unix sockets between it and the programs; the BSD ptys
-+# (/dev/ptyp0) for Terminal
-+CONFIG_FB_DEVICE=y
-+CONFIG_INPUT_MOUSEDEV=y
-+# CONFIG_INPUT_MOUSEDEV_PSAUX is not set
-+CONFIG_INPUT_MOUSEDEV_SCREEN_X=640
-+CONFIG_INPUT_MOUSEDEV_SCREEN_Y=400
-+CONFIG_EPOLL=y
-+CONFIG_POSIX_TIMERS=y
-+CONFIG_LEGACY_PTYS=y
-+CONFIG_LEGACY_PTY_COUNT=4
-+CONFIG_NET=y
-+CONFIG_UNIX=y
-+# CONFIG_UNIX_DIAG is not set
-+# CONFIG_INET is not set
-+# CONFIG_NET_RX_BUSY_POLL is not set
-+# CONFIG_NETFILTER is not set
-+# CONFIG_ETHTOOL_NETLINK is not set
-+# CONFIG_WIRELESS is not set
-+# CONFIG_ETHERNET is not set
-+# CONFIG_WLAN is not set
-+# CONFIG_NET_9P is not set
-+# CONFIG_NET_DEVLINK is not set
-+# CONFIG_FAILOVER is not set
-+# CONFIG_PAGE_POOL_STATS is not set
-+# CONFIG_NETDEVICES is not set
-diff --git a/arch/m68k/configs/pb170_net.config b/arch/m68k/configs/pb170_net.config
-new file mode 100644
-index 000000000..1b44ad7fa
---- /dev/null
-+++ b/arch/m68k/configs/pb170_net.config
-@@ -0,0 +1,32 @@
-+# The PowerBook 170's networking kernel (./make-floppy.sh pb170 net):
-+# merged over pb170_defconfig, for 6 MB: IPv4 over SLIP on a serial port, SCSI
-+# and file systems.
-+# The internal SCSI disk (NCR 5380), ext2 for Linux disks and HFS for Mac ones
-+CONFIG_MAC_PARTITION=y
-+CONFIG_SCSI=y
-+# CONFIG_SCSI_PROC_FS is not set
-+CONFIG_BLK_DEV_SD=y
-+# CONFIG_BLK_DEV_BSG is not set
-+CONFIG_MAC_SCSI=y
-+CONFIG_EXT2_FS=y
-+CONFIG_HFS_FS=y
-+CONFIG_INET=y
-+# CONFIG_INET_DIAG is not set
-+CONFIG_INET_TABLE_PERTURB_ORDER=8
-+# CONFIG_IPV6 is not set
-+# CONFIG_XFRM_USER is not set
-+# CONFIG_SYN_COOKIES is not set
-+CONFIG_TCP_CONG_ADVANCED=y
-+# CONFIG_TCP_CONG_BIC is not set
-+# CONFIG_TCP_CONG_CUBIC is not set
-+# CONFIG_TCP_CONG_WESTWOOD is not set
-+# CONFIG_TCP_CONG_HTCP is not set
-+CONFIG_DEFAULT_RENO=y
-+# CONFIG_TCP_MD5SIG is not set
-+# CONFIG_TCP_AO is not set
-+CONFIG_NETDEVICES=y
-+# CONFIG_NET_CORE is not set
-+CONFIG_SLIP=y
-+CONFIG_SLIP_COMPRESSED=y
-+# CONFIG_SLIP_SMART is not set
-+# CONFIG_SLIP_MODE_SLIP6 is not set
 diff --git a/arch/m68k/include/asm/div64.h b/arch/m68k/include/asm/div64.h
 index df1f6b450..b0b630047 100644
 --- a/arch/m68k/include/asm/div64.h
@@ -7053,7 +7053,7 @@ index 9cb813eda..52cde20a9 100644
 +	return ret;
  }
 diff --git a/drivers/block/swim.c b/drivers/block/swim.c
-index baeb05f3e..bdc262ace 100644
+index baeb05f3e..523fccf02 100644
 --- a/drivers/block/swim.c
 +++ b/drivers/block/swim.c
 @@ -20,19 +20,25 @@
@@ -9856,7 +9856,7 @@ index b6ddf1d47..f90b4d42b 100644
  		via[B] = (via[B] & ~ST_MASK) | ST_EVEN;
 diff --git a/drivers/macintosh/via-pmu-pb1.c b/drivers/macintosh/via-pmu-pb1.c
 new file mode 100644
-index 000000000..b273b7831
+index 000000000..3f0a383d4
 --- /dev/null
 +++ b/drivers/macintosh/via-pmu-pb1.c
 @@ -0,0 +1,621 @@
@@ -10817,7 +10817,7 @@ index 3d7f88b33..57b8f5e01 100644
    int                   buffsize;       /* Max buffers sizes            */
  
 diff --git a/drivers/scsi/NCR5380.c b/drivers/scsi/NCR5380.c
-index 6afbd5936..06743c0c2 100644
+index 6afbd5936..d23b8680c 100644
 --- a/drivers/scsi/NCR5380.c
 +++ b/drivers/scsi/NCR5380.c
 @@ -128,6 +128,17 @@
@@ -10908,7 +10908,7 @@ index 6afbd5936..06743c0c2 100644
  	 * Disable arbitration, etc. since the host adapter obviously
  	 * lost, and tell an interrupted NCR5380_select() to restart.
 diff --git a/drivers/scsi/mac_scsi.c b/drivers/scsi/mac_scsi.c
-index a86bd839d..af071c4d7 100644
+index a86bd839d..b5798e9e0 100644
 --- a/drivers/scsi/mac_scsi.c
 +++ b/drivers/scsi/mac_scsi.c
 @@ -21,6 +21,8 @@
@@ -11807,7 +11807,7 @@ index d63b126f4..5504520ff 100644
  obj-$(CONFIG_SERIAL_QE)			+= ucc_uart.o
 diff --git a/drivers/tty/serial/macplus_scc.c b/drivers/tty/serial/macplus_scc.c
 new file mode 100644
-index 000000000..3ecdac791
+index 000000000..393a56538
 --- /dev/null
 +++ b/drivers/tty/serial/macplus_scc.c
 @@ -0,0 +1,955 @@

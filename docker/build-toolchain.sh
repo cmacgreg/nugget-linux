@@ -1,24 +1,24 @@
 #!/bin/bash
 # Runs inside the macplus-build container.
 #   build-toolchain.sh            the Mac Plus's: m68k uClinux, FLAT, soft float
-#   PB170=1 build-toolchain.sh    the PowerBook 170's: m68k Linux with the MMU,
+#   MAC68030=1 build-toolchain.sh    the 68030 Macs': m68k Linux with the MMU,
 #                                 ELF, 68030 with the 68882 (hard float)
-# LIBC=musl (PB170 only) builds musl instead of uClibc-ng.
+# LIBC=musl (MAC68030 only) builds musl instead of uClibc-ng.
 set -e
 mkdir -p ~/src
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   LIBC=${LIBC:-uclibc}
   case $LIBC in
     uclibc) SAMPLE=m68k-unknown-linux-gnu; LIBCFG='CT_LIBC_UCLIBC_NG=y' ;;
     musl)   SAMPLE=m68k-unknown-linux-gnu; LIBCFG='CT_LIBC_MUSL=y' ;;
     *) echo "LIBC=uclibc|musl"; exit 1 ;;
   esac
-  mkdir -p ~/work/toolchain-pb170-$LIBC && cd ~/work/toolchain-pb170-$LIBC
+  mkdir -p ~/work/toolchain-mac68030-$LIBC && cd ~/work/toolchain-mac68030-$LIBC
   rm -rf .build .config
   ct-ng $SAMPLE
   cat >> .config <<CFG
 CT_ARCH_CPU="68030"
-CT_TARGET_VENDOR="pb170"
+CT_TARGET_VENDOR="mac68030"
 CT_ARCH_USE_MMU=y
 CT_ARCH_BINFMT_ELF=y
 # CT_ARCH_BINFMT_FLAT is not set

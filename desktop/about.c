@@ -35,7 +35,7 @@ static void info(void)
 	long total = 0, avail = 0, secs = 0, ram = 0;
 	struct utsname u;
 	FILE *f;
-#ifdef PB170
+#ifdef MAC68030
 	char model[32] = "Macintosh";
 	const char *mhz = "";
 #endif
@@ -53,7 +53,7 @@ static void info(void)
 		fclose(f);
 	}
 	/* the RAM fitted: the screen is 0x5900 below its top on the Plus
-	 * (macplusfb; not on the PowerBook 170: "Memory:" without it) */
+	 * (macplusfb; not on the 68030 Macs: "Memory:" without it) */
 	if ((f = fopen("/proc/iomem", "r"))) {
 		while (fgets(line, sizeof(line), f))
 			if (strstr(line, "macplusfb"))
@@ -74,7 +74,7 @@ static void info(void)
 	else
 		snprintf(up, sizeof(up), "%ld hour%s, %ld minute%s", secs / 3600,
 			 secs < 7200 ? "" : "s", secs / 60 % 60, secs / 60 % 60 == 1 ? "" : "s");
-#ifdef PB170
+#ifdef MAC68030
 	/* "Model:		Macintosh PowerBook 170" */
 	if ((f = fopen("/proc/hardware", "r"))) {
 		while (fgets(line, sizeof(line), f))
@@ -96,14 +96,14 @@ static void info(void)
 #endif
 	snprintf(lines[1], 64, "Developed by Sean Malseed (Action Retro)");
 	lines[2][0] = 0;
-#ifdef PB170
+#ifdef MAC68030
 	snprintf(lines[3], 64, "Computer: %s, Motorola 68030%s", model, mhz);
 #else
 	snprintf(lines[3], 64, "Computer: Macintosh Plus, Motorola 68000 at 7.83 MHz");
 #endif
 	snprintf(lines[4], 64, "Screen: %d x %d, black and white", SCREEN_WIDTH, SCREEN_HEIGHT);
 	snprintf(lines[5], 64, "Memory: %s%ld KB for programs, %ld KB free", mem, total, avail);
-#ifdef PB170
+#ifdef MAC68030
 	snprintf(lines[6], 64, "System: Linux %s, Nano-X, BusyBox", rel);
 #else
 	snprintf(lines[6], 64, "System: Linux %s without an MMU, Nano-X, BusyBox", rel);

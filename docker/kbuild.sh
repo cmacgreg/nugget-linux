@@ -6,11 +6,11 @@ cd /src/linux
 export LOCALVERSION=
 CROSS=${CROSS:-m68k-linux-gnu-}
 # NET=1: the networking build, in its own tree (macplus_net.config fragment)
-# PB170=1: the PowerBook 170 kernel (MMU, CONFIG_MAC), with Debian's ELF gcc
-# (with NET=1: pb170_net.config over it, in kbuild-pb170-net)
-if [ -n "$PB170" ]; then
-  O=/home/build/work/kbuild-pb170${NET:+-net}
-  CONFIGS="pb170_defconfig${NET:+ pb170_net.config}"
+# MAC68030=1: the 68030 Macs' kernel (MMU, CONFIG_MAC), with Debian's ELF gcc
+# (with NET=1: mac68030_net.config over it, in kbuild-mac68030-net)
+if [ -n "$MAC68030" ]; then
+  O=/home/build/work/kbuild-mac68030${NET:+-net}
+  CONFIGS="mac68030_defconfig${NET:+ mac68030_net.config}"
   mkdir -p $O
   regen=; [ -f $O/.config ] || regen=1
   for c in $CONFIGS; do [ arch/m68k/configs/$c -nt $O/.config ] && regen=1; done

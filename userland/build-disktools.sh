@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs in the macplus-build container (from build-userland.sh, for the
-# PowerBook 170's set, with its CROSS and PATH): e2fsck (e2fsprogs 1.41.14:
+# 68030 Macs' set, with its CROSS and PATH): e2fsck (e2fsprogs 1.41.14:
 # half the size of 1.47's) and pdisk (Mac partition maps), static ELF, into
 # the root given. The sources: get-sources.sh.
 set -e -o pipefail

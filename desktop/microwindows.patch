@@ -1824,9 +1824,9 @@ index c2e630b..5d6af16 100644
 +/* FONT 12 in the ROM: its data, or NULL */
 +static const unsigned char *rom_end = ROM_BASE + ROM_SIZE;
 +
-+#if PB170
++#if MAC68030
 +/*
-+ * The PowerBook 170: a program can't read the ROM (the MMU), so the floppy's
++ * The 68030 Macs: a program can't read the ROM (the MMU), so the floppy's
 + * loader leaves the same FONT in /etc/chicago (floppy/stage2.c).
 + */
 +#include <fcntl.h>
@@ -2142,7 +2142,7 @@ index bb42531..f947388 100644
  #endif
  }
  
-+#if PB170
++#if MAC68030
 +#include <fcntl.h>
 +#include <unistd.h>
 +#include <sys/ioctl.h>
@@ -2152,7 +2152,7 @@ index bb42531..f947388 100644
  void
  GdBell(void)
  {
-+#if PB170
++#if MAC68030
 +	/* the console's bell, without writing on the screen (no FILEIO here) */
 +	int fd = open("/dev/tty0", O_WRONLY | O_NOCTTY);
 +

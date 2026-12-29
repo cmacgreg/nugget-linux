@@ -4,8 +4,8 @@ Mainline Linux on a stock Macintosh Plus: a 68000 at 7.83 MHz with no MMU,
 4 MB of RAM, booting from 800K floppies. It has a shell, networking and a
 small desktop with a mashup of Mac, Lisa and NeXT styling.
 
-This branch, `v0.5-pb170`, is Nugget Linux 0.5 for one more Mac: the
-[PowerBook 170](#the-powerbook-170).
+This branch is Nugget Linux 0.5 for more Macs: those with a 68030, such as the
+PowerBook 170 and the SE/30. See [The 68030 Macs](#the-68030-macs).
 
 ![Nugget Linux](nugget-penguin.png)
 
@@ -60,18 +60,35 @@ source has Landmine in its place.
 
 See [desktop/README.md](desktop/README.md) for how the desktop works.
 
-## The PowerBook 170
+## The 68030 Macs
 
-The same system on a 68030 at 25 MHz with an MMU, on 1440K floppies:
+The same system for Macs with a 68030, whose MMU it uses, on 1440K floppies:
 
 | Disks | RAM | What you get |
 |---|---|---|
-| `linux-pb170.dsk` | 4 MB | One 1440K floppy: the shell and the desktop, at 640x400. No networking. |
-| `linux-pb170-set.dsk` + `linux-pb170-set-2.dsk` | 6 MB | Two 1440K floppies: networking and the internal disk too. Boot disk 1; it asks for disk 2. |
+| `linux-mac68030.dsk` | 4 MB | One floppy: the shell and the desktop. No networking. |
+| `linux-mac68030-set.dsk` + `linux-mac68030-set-2.dsk` | 6 MB | Two floppies: networking and SCSI disks too. Boot disk 1; it asks for disk 2. |
+
+The Mac needs a 1.44 MB drive (a SuperDrive). An FPU isn't needed.
+
+| Mac | Tested |
+|---|---|
+| PowerBook 170 | on a real one |
+| SE/30 | on a real one; no sound |
+| IIx, IIcx | in MAME: shell, desktop, floppy, restart; networking on the IIcx |
+| PowerBook 140, 145 | in MAME: shell, desktop, floppy. They may call themselves a PowerBook 170 |
+| LC II | in MAME: shell, desktop, keyboard, mouse; calls itself an LC |
+| IIci, IIsi | don't start: a sad Mac after the disks are read |
+| PowerBook 160, 165c, 180, 180c | don't start: they stop after the disks are read |
+
+If you have one of those tested only in MAME, we'd like to hear how it goes.
+(MAME: 0.289 with patches of ours. In Debian's 0.276 the single disk starts on
+the PowerBook 170; the set doesn't, and the SE/30 stays white.)
 
 Type `desktop` at the shell to start the desktop. What works:
 
-- the keyboard, the trackball, the brightness slider and the console's bell
+- the keyboard and the mouse or trackball; on the PowerBooks the brightness
+  slider and the console's bell
 - the floppy drive: reads, writes and formats 1440K, 720K, 800K and 400K disks.
   The desktop reads and writes Mac floppies. At the shell,
   `fdtype 1440 && fdformat /dev/fd0` formats one and `eject` ejects it
@@ -82,17 +99,19 @@ On the two-disk set also:
 
 - SLIP on the printer port: `net-up 57600`, or Network on the desktop. A cable
   with three wires will do
-- the internal SCSI disk, with Mac (HFS) and ext2 partitions:
+- SCSI disks, with Mac (HFS) and ext2 partitions:
   `mount -t hfs -o ro /dev/sda2 /mnt`
 - Mac floppies at the shell: `hformat -l Name /dev/fd0`, `hmount`, `hcopy` ...
 - setting up or repairing a hard disk: `pdisk` (Mac partition maps),
-  `mkfs.ext2` and `e2fsck`
+  `mkfs.ext2` and `e2fsck`. Take care: they write to the disk you name.
+  (From these floppies, on real Macs we have only listed and checked disks;
+  partitioning, formatting and repairs were tested in MAME)
 - `tar`, `gzip`, `find` and `hexdump`
 
 Not here: Ethernet (the EN/SC and its `eth-up` are for the Plus), Floppy Saver
 and NuggetInstall (they use the Plus's floppy driver), and FrogSurf (its source
-isn't public; `wget` fetches pages). Chicago is the
-PowerBook's own: the loader copies it out of the ROM.
+isn't public; `wget` fetches pages). Chicago is the Mac's own: the loader
+copies it out of the ROM.
 
 ## Building
 
@@ -113,7 +132,7 @@ toolchain's `run`.
    docker run --rm -v macplus-xtools:/home/build/x-tools -v macplus-work:/home/build/work \
      -v $PWD/docker:/scripts macplus-build /scripts/build-toolchain.sh
    ```
-   For the PowerBook 170, run it again with `-e PB170=1`: an ELF toolchain,
+   For the 68030 Macs, run it again with `-e MAC68030=1`: an ELF toolchain,
    m68k Linux with an MMU for the 68030 and its 68882, and uClibc-ng. Its
    kernel is built with the image's Debian `m68k-linux-gnu` gcc.
 2. Get the third-party sources and apply our patches:
@@ -123,7 +142,7 @@ toolchain's `run`.
    It fetches mainline Linux v7.4-rc7 (`src/linux`),
    [Microwindows](https://github.com/ghaerr/microwindows) at `3b20527`
    (`desktop/microwindows`), hfsutils 3.2.6 (`hfs/hfsutils-3.2.6`, see
-   [hfs/README.md](hfs/README.md)), and for the PowerBook 170's set e2fsprogs
+   [hfs/README.md](hfs/README.md)), and for the 68030 Macs' set e2fsprogs
    1.41.14 (`src/e2fsprogs`) and NetBSD's pdisk (`src/pdisk`). BusyBox is downloaded by the build.
    It needs git, wget and patch; without them, run it in the image:
    `docker run --rm -v $PWD:/out -w /out macplus-build ./get-sources.sh`
@@ -136,13 +155,13 @@ toolchain's `run`.
    ```
    `./make-floppy.sh mame [set]` builds the same disks for the MAME emulator,
    whose serial clock differs. The `mame/` directory has the test scripts.
-   `./make-floppy.sh pb170 [set]` builds the PowerBook 170's.
+   `./make-floppy.sh mac68030 [set]` builds the 68030 Macs'.
 
 ## Where things are
 
 | Directory | What's in it |
 |---|---|
-| `patches/` | The kernel changes: the Mac Plus platform, the floppy (IWM), serial, SCSI Ethernet, keyboard, mouse and framebuffer drivers; for the PowerBook 170, the floppy (SWIM), SCSI, serial, power manager and console |
+| `patches/` | The kernel changes: the Mac Plus platform, the floppy (IWM), serial, SCSI Ethernet, keyboard, mouse and framebuffer drivers; for the 68030 Macs, the floppy (SWIM), SCSI, serial, power manager and console |
 | `floppy/` | The boot blocks, the second-stage loader, and the disk image writer |
 | `userland/` | The BusyBox configuration and patches, and our own commands (`nuggetinstall`, `eth-up`, `fetch` ...) |
 | `desktop/` | The desktop: our apps and our changes to Microwindows |

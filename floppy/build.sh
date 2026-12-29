@@ -5,8 +5,8 @@
 # gzip stream, the ROMfs's, then their total size (4 bytes, big endian).
 # The kernel is the same in every image, so it's compressed once and every
 # stream starts with the same bytes (what lets them share a disk 1).
-# PB170=1: the PowerBook 170 loader, and each FILE is a root cpio
-# (docker/mkcpio.sh) to go with the kernel in kbuild-pb170 (kbuild-pb170-net
+# MAC68030=1: the 68030 Macs' loader, and each FILE is a root cpio
+# (docker/mkcpio.sh) to go with the kernel in kbuild-mac68030 (kbuild-mac68030-net
 # with NET=1); the stream is the kernel's gzip stream (its image from
 # 0x1000), the cpio's, then the length of the first, the kernel's _end and
 # its unpacked size (4 bytes each, big endian).
@@ -14,9 +14,9 @@ set -e
 cd /floppy
 P=m68k-macplus-uclinux-uclibc-
 K=/src/linux
-if [ -n "$PB170" ]; then
-  KO=/home/build/work/kbuild-pb170${NET:+-net}
-  CPU=-m68030; DEFS=-DPB170
+if [ -n "$MAC68030" ]; then
+  KO=/home/build/work/kbuild-mac68030${NET:+-net}
+  CPU=-m68030; DEFS=-DMAC68030
 else
   KO=/home/build/work/kbuild${NET:+-net}
   CPU=-m68000; DEFS=
@@ -47,7 +47,7 @@ gz() { zopfli --gzip -i${ZOPFLI_ITER:-15} -c "$1"; }
 be32() { printf "$(printf '\\%03o' $(($1 >> 24 & 255)) $(($1 >> 16 & 255)) $(($1 >> 8 & 255)) $(($1 & 255)))"; }
 [ $# -gt 0 ] || exit 0	# (only the loader)
 klen=$(( 0x$(${P}nm $KO/vmlinux | awk '/ __bss_start$/{print $1}') - 0x1000 ))
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   # (the ELF kernel: Debian's binutils)
   X=m68k-linux-gnu-
   # (its init sections follow the BSS, which is zeros in this image)

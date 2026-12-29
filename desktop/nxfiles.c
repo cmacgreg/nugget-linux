@@ -1364,7 +1364,7 @@ static void mount_floppy(int i)
 static pid_t held_by[2];
 
 /* how often to look for a disk, idle */
-#ifdef PB170
+#ifdef MAC68030
 #define IDLE_MS	1000
 #else
 #define IDLE_MS	2000
@@ -1377,7 +1377,7 @@ static pid_t held_by[2];
  */
 static void check_gone(int i)
 {
-#ifdef PB170
+#ifdef MAC68030
 	Vol *v = &vols[i];
 	int fd = open(dev_of(v->drive), O_RDONLY | O_NONBLOCK | O_CLOEXEC), lost = 0;
 
@@ -2258,7 +2258,7 @@ static void launch(const char *prog, const char *arg, int x, int y, int w, int h
 		}
 		/* desktop programs run as they are, others in a terminal: ours
 		 * are nxapps under another name (/apps/Eyes -> /bin/eyes, a
-		 * symlink to nxapps or, on the PB170, a hard link) */
+		 * symlink to nxapps or, on the MAC68030, a hard link) */
 		char in_bin[40];
 		struct stat is, nx;
 
@@ -3431,7 +3431,7 @@ static int net_up(void)
 	return 0;
 }
 
-/* (the PowerBook 170's single disk has no networking, so no icon) */
+/* (the 68030 Macs' single disk has no networking, so no icon) */
 static int have_net(void)
 {
 	static int have = -1;

@@ -7,12 +7,12 @@ set -e
 R=$1
 CROSS=${CROSS:-m68k-macplus-uclinux-uclibc-}
 W=/home/build/work
-# PB170=1: static ELF, with build-userland.sh's CROSS and PATH, and no
+# MAC68030=1: static ELF, with build-userland.sh's CROSS and PATH, and no
 # Floppy Saver (it is for the Plus's 400K/800K drive): hfsutil.c names
 # floppysaver_main under NUGGET, so a stub stands in, with no link to it
-S=$W/hfsutils${PB170:+-pb170-cli}
+S=$W/hfsutils${MAC68030:+-mac68030-cli}
 rm -rf $S && cp -a /hfs/hfsutils-3.2.6 $S
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   printf 'int floppysaver_main(int c, char **v) { return 1; }\n' > $S/floppysaver.c
   FSAVE=floppysaver.o; LINKS=
 else
@@ -21,7 +21,7 @@ else
 fi
 cd $S
 export CC="${CROSS}gcc" AR="${CROSS}ar" RANLIB="${CROSS}ranlib"
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   export CFLAGS="-Os -m68030 -ffunction-sections -fdata-sections -DNUGGET=1 -std=gnu89 -Wno-implicit-int -Wno-implicit-function-declaration"
   export LDFLAGS="-static -s -Wl,--gc-sections"
 else
@@ -33,7 +33,7 @@ fi
 # (with floppysaver: an applet, sharing libhfs)
 make -s hfsutil CLIOBJS="hattrib.o hcd.o hcopy.o hdel.o hformat.o hls.o hmkdir.o hmount.o hpwd.o hrename.o hrmdir.o humount.o hvol.o $FSAVE" \
   2>&1 | grep -E "error|undefined|warning: implicit" || true
-[ -n "$PB170" ] || $(ls /home/build/x-tools/*/bin/*flthdr | head -1) -s 12288 hfsutil >/dev/null
+[ -n "$MAC68030" ] || $(ls /home/build/x-tools/*/bin/*flthdr | head -1) -s 12288 hfsutil >/dev/null
 install -m 755 hfsutil $R/bin/hfsutil
 for t in hattrib hcd hcopy hdel hdir hformat hls hmkdir hmount hpwd hrename hrmdir humount hvol $LINKS; do
   ln -sf hfsutil $R/bin/$t

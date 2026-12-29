@@ -15,7 +15,7 @@
  * with the rest of the kernel and a ROMfs of its own (networking, desktop):
  * which disk 2 you insert picks the system. Disk 2's header gives its length.
  *
- * PB170 (built with -DPB170): a 68030 with Mac OS's MMU on and the mainline
+ * MAC68030 (built with -DMAC68030): a 68030 with Mac OS's MMU on and the mainline
  * CONFIG_MAC kernel. The image is the kernel (from 0x1000 to the end of its
  * last section, the BSS in it as zeros: on m68k init comes after the BSS)
  * and a cpio of the root, each a gzip stream, then three numbers (build.sh).
@@ -105,7 +105,7 @@ void stage2_main(void);
 #define S2_STR(x)	S2_STR_(x)
 
 /*
- * PB170: its ROM boots with the stack at half of RAM (A7 about 0x200700,
+ * MAC68030: the PowerBook 170's ROM boots with the stack at half of RAM (A7 about 0x200700,
  * 0x300700, 0x400700 at 4, 6 and 8 MB, read in MAME), which at 6 MB (or
  * with a big enough image at 4 MB) is where the compressed data goes:
  * the first read over it crashes Mac OS. So run on our own stack from
@@ -115,7 +115,7 @@ void stage2_main(void);
 __asm__(".section .entry,\"ax\"\n"
 	".globl s2_entry\n"
 	"s2_entry:\n"
-#ifdef PB170
+#ifdef MAC68030
 	"	move.l	#" S2_STR(STACK_TOP) ",%sp\n"
 #endif
 	"	jmp	stage2_main\n"
@@ -190,7 +190,7 @@ static void eject(short drive)
 #define TICKS	(*(volatile u32 *)0x16A)	/* 60 Hz, from the VBL interrupt */
 
 /* ---- screen (SCREEN_W, SCREEN_H and ROWBYTES are in layout.h) ---- */
-#ifdef PB170
+#ifdef MAC68030
 /* The other 68030 Macs have other screens: screen_info() asks for the size */
 static int screen_w = SCREEN_W, screen_h = SCREEN_H, rowbytes = ROWBYTES;
 #undef SCREEN_W
@@ -257,7 +257,7 @@ static void screen_info(void)
 	screen_w = *(s16 *)(pm + 12) - *(s16 *)(pm + 8);
 }
 #endif
-#ifdef PB170
+#ifdef MAC68030
 static u32 screen_phys;		/* set once Mac OS's MMU is off */
 #define SCREEN		((volatile u8 *)(screen_phys ? screen_phys : *(volatile u32 *)0x824))
 #else
@@ -391,7 +391,7 @@ static void unpack_error(const char *x)
 	halt_with(0x55);
 }
 
-#ifdef PB170
+#ifdef MAC68030
 /* ---- what the machine is, for the kernel's bootinfo ---- */
 static short gestalt(u32 selector, u32 *response)
 {
@@ -749,7 +749,7 @@ void stage2_main(void)
 	if ((u32)comp < COMP_FLOOR)
 		halt_with(0x0F);
 
-#ifdef PB170
+#ifdef MAC68030
 	screen_info();
 #endif
 	draw_icon();
@@ -770,7 +770,7 @@ void stage2_main(void)
 		read_part(d, comp + len1, s2_header.part2_off + D2_HDR_SIZE, len2);
 	}
 
-#ifdef PB170
+#ifdef MAC68030
 	machine_info();
 	rom_chicago();
 #endif
@@ -843,7 +843,7 @@ static u32 be32(const u8 *p)
 	return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
 }
 
-#ifndef PB170
+#ifndef MAC68030
 /* On our own stack (see take_over): unpack the image and start Linux. */
 static void __attribute__((__noreturn__, __noinline__, __used__)) unpack_and_start(void)
 {
@@ -912,7 +912,7 @@ static void __attribute__((noreturn)) take_over(u8 *comp, u32 comp_len)
 	unpack_in = comp;
 	unpack_len = comp_len;
 
-#ifndef PB170
+#ifndef MAC68030
 	/* Stop the VIA and SCC from interrupting once Linux lowers the mask. */
 	*(volatile u8 *)(0xEFE1FE + (14 << 9)) = 0x7f;	/* VIA IER: all off */
 	*(volatile u8 *)(0xEFE1FE + (13 << 9)) = 0x7f;	/* VIA IFR: clear */

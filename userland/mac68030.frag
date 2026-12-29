@@ -1,5 +1,5 @@
-# PowerBook 170 busybox fragment (PB170=1), merged over macplus.frag:
-# ELF with the MMU, from the m68k-pb170-linux toolchain (68030 and 68882
+# 68030 Macs' busybox fragment (MAC68030=1), merged over macplus.frag:
+# ELF with the MMU, from the m68k-mac68030-linux toolchain (68030 and 68882
 # are its defaults), against its own C library
 CONFIG_EXTRA_CFLAGS=""
 CONFIG_EXTRA_LDFLAGS=""

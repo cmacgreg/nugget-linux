@@ -3,14 +3,14 @@
 # other 68030 Macs: the Linux floppies' loader, with memtest in the kernel's place.
 #   EMILESRC=dir disk/memtest/floppy.sh OUT.dsk      (WORK: the build's podman volume, macplus-work)
 # SIZE=800: an 800K one.
-# The loader's build needs the headers of a PB170 kernel built there (./make-floppy.sh pb170).
+# The loader's build needs the headers of a MAC68030 kernel built there (./make-floppy.sh mac68030).
 set -e
 OUT=$(realpath "${1:?usage: EMILESRC=dir $0 OUT.dsk}")
 export EMILESRC=$(realpath "${EMILESRC:?EMILESRC=dir: a checkout of EMILE, for its font}")
 cd "$(dirname "$0")/../.."; . docker/engine.sh
 disk/memtest/build.sh
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
-$DOCKER run --rm $PODMAN_KEEPID -e PB170=1 -e NET=${NET:-} -v macplus-xtools:/home/build/x-tools -v ${WORK:-macplus-work}:/home/build/work \
+$DOCKER run --rm $PODMAN_KEEPID -e MAC68030=1 -e NET=${NET:-} -v macplus-xtools:/home/build/x-tools -v ${WORK:-macplus-work}:/home/build/work \
   -v "${LINUX:-$PWD/src/linux}":/src/linux:ro -v "$PWD/floppy":/floppy -v "$PWD/disk/memtest":/m:ro -v "$T":/t macplus-build bash -ec '
   /floppy/build.sh 2>&1 | grep -E "stage2:|boot.bin|error"
   m68k-linux-gnu-objcopy -O binary /m/memtest.elf /t/mem.bin'

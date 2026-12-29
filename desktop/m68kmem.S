@@ -76,5 +76,5 @@ memcpy:
 	rts
 	.size	memcpy, .-memcpy
 
-| (no executable stack wanted: for the PowerBook 170's ELF programs)
+| (no executable stack wanted: for the 68030 Macs' ELF programs)
 	.section .note.GNU-stack,"",@progbits

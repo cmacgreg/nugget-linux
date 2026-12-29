@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Mac floppies (800K; 1440K for the PB170) that boot straight into our loader.
+"""Build the Mac floppies (800K; 1440K for the MAC68030) that boot straight into our loader.
 
 Each disk is a valid (nearly empty) HFS volume, because the Plus ROM mounts
 the volume before it runs the boot blocks. Disk 1 holds one file, "Linux",

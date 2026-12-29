@@ -8,7 +8,7 @@
 #define SCREEN_H
 #include "nano-X.h"
 
-#if PB170
+#if MAC68030
 static int screen_size(int high)
 {
 	static GR_SCREEN_INFO si;

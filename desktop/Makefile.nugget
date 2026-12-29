@@ -1,9 +1,9 @@
 # Nano-X for Nugget Linux (Mac Plus, m68k uClinux, bFLT), after Makefile.elks.
 # build-desktop.sh copies this into the Microwindows src/ tree and runs it:
 #   make -f Makefile.nugget CROSS=m68k-macplus-uclinux-uclibc-
-# PB170=1: for the PowerBook 170 and other 68030 Macs (with the MMU; the
+# MAC68030=1: for the 68030 Macs (with the MMU; the
 # screen's size asked for as they run: screen.h): static ELF
-# programs from the m68k-pb170-linux toolchain and its own C library.
+# programs from the m68k-mac68030-linux toolchain and its own C library.
 # The server (bin/nano-X) has the nanowm window manager built in; clients
 # link with lib/libnano-X.a and talk to it over a Unix socket.
 CROSS   ?= m68k-macplus-uclinux-uclibc-
@@ -26,8 +26,8 @@ LDFLAGS = --sysroot=$(SYSROOT) -m68000 -msep-data -Wl,-elf2flt -Wl,-move-rodata 
 # them all in at once, so that the C library can't end up between them.
 LDFLAGS += -Wl,-u,__mulsi3,-u,__divsi3,-u,__udivsi3,-u,__modsi3,-u,__umodsi3
 
-ifdef PB170
-CFLAGS  = -Os -m68030 -ffunction-sections -fdata-sections -DPB170=1
+ifdef MAC68030
+CFLAGS  = -Os -m68030 -ffunction-sections -fdata-sections -DMAC68030=1
 CFLAGS += -DLINUX=1 -DUNIX=1 -DNDEBUG=1 -DNONETWORK=0 -DMW_CPU_BIG_ENDIAN=1 -DNUGGET=1
 CFLAGS += -DMWCONFIG_FILE='"mwconfig.nugget"'
 CFLAGS += -DMWPIXEL_FORMAT=MWPF_PALETTE -DSCREEN_PIXTYPE=MWPF_PALETTE

@@ -51,8 +51,8 @@ enum { B_SAVE, B_DISC, B_CONN, NB };
 static const int bx[NB] = { 12, W - 12 - 2 * BTN_W - 12, W - 12 - BTN_W };
 static const char *const blab[NB] = { "Save", "Disconnect", "Connect" };
 
-/* (the PowerBook 170 has no Ethernet yet) */
-#ifdef PB170
+/* (no Ethernet on the 68030 Macs yet) */
+#ifdef MAC68030
 #define TYPE0	SLIP
 #define NSPEED	3
 #define SPEED0	57600

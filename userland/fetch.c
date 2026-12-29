@@ -8,7 +8,7 @@
  * code runs in place from the ROM disk). (The mtd0 line: "mtd0: 000e8000
  * 000e8000 "ROMfs"": its size, in hex, follows the name.)
  *
- * -DPB170: the PowerBook 170's, whose root is an initramfs (in the page
+ * -DMAC68030: the 68030 Macs', whose root is an initramfs (in the page
  * cache, so its size is meminfo's Unevictable) and whose CPU and FPU
  * /proc/cpuinfo names.
  */
@@ -18,7 +18,7 @@
 #include <sys/syscall.h>
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
-#ifdef PB170
+#ifdef MAC68030
 #include <sys/ioctl.h>
 #include <linux/fb.h>
 #endif
@@ -126,7 +126,7 @@ static void word(const char *buf, const char *key, char *w)
 	w[i] = 0;
 }
 
-#ifdef PB170
+#ifdef MAC68030
 #define HOST	"Apple "
 #define NOMMU	"MMU"
 #define DISPLAY	""
@@ -141,7 +141,7 @@ static void word(const char *buf, const char *key, char *w)
 int main(void)
 {
 	char mem[1536], cpu[256], bogo[16] = "?";
-#ifdef PB170
+#ifdef MAC68030
 	char cpuname[16] = "?", fpuname[16] = "?";
 	char hw[128], *model, *p;
 	struct fb_var_screeninfo fb;
@@ -164,7 +164,7 @@ int main(void)
 
 	slurp("/proc/cpuinfo", cpu, sizeof(cpu));
 	word(cpu, "BogoMips:", bogo);
-#ifdef PB170
+#ifdef MAC68030
 	word(cpu, "CPU:", cpuname);
 	word(cpu, "FPU:", fpuname);
 	/* "Model:		Macintosh SE/30" */
@@ -182,16 +182,15 @@ int main(void)
 #endif
 
 	put("\n   ______________       root@");
-#ifdef PB170
-	put(strstr(model, "PowerBook 170") ? u.nodename :
-	    strstr(model, "SE/30") ? "se30" : "mac");	/* (/etc/mac's names) */
+#ifdef MAC68030
+	put(u.nodename);				/* (/etc/hello set it) */
 #else
 	put(strcmp(u.nodename, "(none)") ? u.nodename : "macplus");
 #endif
 	put("\n  |  __________  |      ------------\n"
 	    "  | |          | |      OS: Nugget Linux (" NOMMU ", BusyBox userland)\n"
 	    "  | |  Nugget  | |      Host: " HOST);
-#ifdef PB170
+#ifdef MAC68030
 	put(model);
 #endif
 	put("\n  | |  >_      | |      Kernel: ");
@@ -217,7 +216,7 @@ int main(void)
 	putn(si.procs);
 	put("\n  |      ____  - |      Shell: BusyBox hush\n"
 	    "  |______________|      Display: " DISPLAY);
-#ifdef PB170
+#ifdef MAC68030
 	putn(fb.xres);
 	put("x");
 	putn(fb.yres);
@@ -227,12 +226,13 @@ int main(void)
 #endif
 	put("\n   |____________|       Terminal: " TERM "\n"
 	    "                        CPU: Motorola ");
-#ifdef PB170
+#ifdef MAC68030
 	put(cpuname);
-	put(" + ");
-	put(fpuname);
-	put(strstr(model, "PowerBook 170") ? " @ 25 MHz (" :
-	    strstr(model, "SE/30") ? " @ 16 MHz (" : " (");
+	if (strcmp(fpuname, "none")) {
+		put(" + ");
+		put(fpuname);
+	}
+	put(" (");
 #else
 	put("68000 @ 7.83 MHz (");
 #endif
@@ -242,7 +242,7 @@ int main(void)
 	put(" KiB / ");
 	putn(mt);
 	put(" KiB\n                        Disk (/): ");
-#ifdef PB170
+#ifdef MAC68030
 	putn(field(mem, "Unevictable:", 10));
 	put(" KiB initramfs, in RAM\n                        Programs: ");
 #else

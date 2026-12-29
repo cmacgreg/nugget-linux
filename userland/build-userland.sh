@@ -2,18 +2,18 @@
 # Runs in the macplus-build container. Builds a bFLT BusyBox and stages the
 # ROMfs root in ~/work/rootfs (NET=1: ~/work/rootfs-net, with the network
 # applets and files, and ~/work/rootfs-desktop: that plus the desktop).
-# PB170=1: the PowerBook 170's, ELF with the MMU, in ~/work/rootfs-pb170
-# (rootfs-pb170-net with NET=1), from the m68k-pb170-linux toolchain
+# MAC68030=1: the 68030 Macs', ELF with the MMU, in ~/work/rootfs-mac68030
+# (rootfs-mac68030-net with NET=1), from the m68k-mac68030-linux toolchain
 # (docker/build-toolchain.sh; LIBC=uclibc, the default, or musl).
 set -e
 BB_VER=1.36.1
 U=/userland
 W=/home/build/work
-if [ -n "$PB170" ]; then
-  CROSS=m68k-pb170-linux-${LIBC:-uclibc}-
+if [ -n "$MAC68030" ]; then
+  CROSS=m68k-mac68030-linux-${LIBC:-uclibc}-
   PATH=$(echo /home/build/x-tools/${CROSS%-}/bin):$PATH
-  SFX=-pb170${NET:+-net}
-  FRAGS="$U/busybox-nommu-base.config $U/macplus.frag $U/pb170.frag${NET:+ $U/macplus-net.frag $U/pb170-net.frag}"
+  SFX=-mac68030${NET:+-net}
+  FRAGS="$U/busybox-nommu-base.config $U/macplus.frag $U/mac68030.frag${NET:+ $U/macplus-net.frag $U/mac68030-net.frag}"
   # musl has no GNU regex API (re_search), which vi's regex search uses
   [ "$LIBC" = musl ] && { echo "# CONFIG_FEATURE_VI_REGEX_SEARCH is not set" > $W/musl.frag; FRAGS="$FRAGS $W/musl.frag"; }
 else
@@ -38,7 +38,7 @@ patch -s -p1 < $U/busybox-httpd.patch
 yes "" | make ARCH=m68k CROSS_COMPILE=$CROSS oldconfig >/dev/null
 make ARCH=m68k CROSS_COMPILE=$CROSS -j$(nproc) busybox_unstripped busybox.links 2>&1 | grep -E "error|Error" || true
 R=$W/rootfs$SFX
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   file busybox_unstripped | grep -q "ELF 32-bit MSB executable, Motorola m68k" || { file busybox_unstripped; echo "not ELF"; exit 1; }
   ${CROSS}strip -o busybox busybox_unstripped
   ls -l busybox
@@ -53,7 +53,7 @@ if [ -n "$PB170" ]; then
   # The small C programs, static ELF (not fdcopy and nuggetinstall: they
   # use the Plus floppy driver's ioctls, macplus/floppy.c)
   for t in fetch askfirst; do
-    ${CROSS}gcc -Os -DPB170 -static -ffunction-sections -fdata-sections -Wl,--gc-sections -s -o $R/bin/$t $U/$t.c
+    ${CROSS}gcc -Os -DMAC68030 -static -ffunction-sections -fdata-sections -Wl,--gc-sections -s -o $R/bin/$t $U/$t.c
   done
   # fdtype (see fdtype.c): a floppy's format, chosen before fdformat
   ${CROSS}gcc -Os -static -ffunction-sections -fdata-sections -Wl,--gc-sections -s -o $R/bin/fdtype $U/fdtype.c
@@ -123,13 +123,13 @@ fi
 if [ -n "$NET" ]; then
   install -m 755 $U/net-up $R/bin/net-up
   # (eth-up: the EN/SC, on the Plus's SCSI port only)
-  [ -n "$PB170" ] || install -m 755 $U/eth-up $R/bin/eth-up
+  [ -n "$MAC68030" ] || install -m 755 $U/eth-up $R/bin/eth-up
   # (the root is read-only: net-up and eth-up write the name server here)
   ln -sf /tmp/resolv.conf $R/etc/resolv.conf
-  printf '127.0.0.1\tlocalhost\n10.0.2.15\t%s\n' $([ -n "$PB170" ] && echo @H@ || echo macplus) > $R/etc/hosts
+  printf '127.0.0.1\tlocalhost\n10.0.2.15\t%s\n' $([ -n "$MAC68030" ] && echo @H@ || echo macplus) > $R/etc/hosts
   mkdir -p $R/www/cgi-bin
-  # (the PB170 build's page: @MAC@, and @H@ in hosts, filled in by /etc/hello)
-  install -m 644 $U/www/index${PB170:+-pb170}.html $R/www/index.html
+  # (the MAC68030 build's page: @MAC@, and @H@ in hosts, filled in by /etc/hello)
+  install -m 644 $U/www/index${MAC68030:+-mac68030}.html $R/www/index.html
   install -m 755 $U/www/fetch.cgi $R/www/cgi-bin/fetch
 fi
 # /etc/banner: clear the console, then the Nugget Linux banner (asciilogo.txt
@@ -149,7 +149,7 @@ export HOME=/root
 export PATH=/bin:/sbin:/usr/bin
 export PS1='macplus:\w# '
 PRO
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   # The same disk starts other 68030 Macs: /etc/mac says which this is, for
   # the prompt, the line under the banner, the hostname and the web page.
   cat > $R/etc/mac <<'MAC'
@@ -174,16 +174,16 @@ hostname $H
 HELLO
   sed -i "s|/bin/echo 'Nugget Linux on the Macintosh Plus.*|/bin/sh /etc/hello|" $R/etc/inittab
 fi
-# PB170: disks still mounted at a restart, clean
-[ -z "$PB170" ] || echo '::shutdown:/bin/umount -a -r' >> $R/etc/inittab
+# MAC68030: disks still mounted at a restart, clean
+[ -z "$MAC68030" ] || echo '::shutdown:/bin/umount -a -r' >> $R/etc/inittab
 # /etc/mtab: for umount -a
 ln -sf /proc/mounts $R/etc/mtab
 echo "rootfs: $(du -sk $R | cut -f1) KB, $(wc -l < busybox.links) applets"
 # The networking set's disk 2: the root above (rootfs-net: no longer a
 # disk of its own) plus Nano-X (desktop/build-desktop.sh), as rootfs-desktop.
-# /etc/disk2 says which kind booted. (The PB170's disks have the desktop
+# /etc/disk2 says which kind booted. (The MAC68030's disks have the desktop
 # in their one root: below.)
-if [ -n "$NET" ] && [ -z "$PB170" ]; then
+if [ -n "$NET" ] && [ -z "$MAC68030" ]; then
   /hfs/build-hfs.sh $R		# Mac (HFS) disks: hmount, hls, hcopy ...
   echo net > $R/etc/disk2
   D=$W/rootfs-desktop
@@ -199,7 +199,7 @@ if [ -n "$NET" ] && [ -z "$PB170" ]; then
   /desktop/build-desktop.sh $D
   echo "rootfs-desktop: $(du -sk $D | cut -f1) KB"
 fi
-if [ -n "$PB170" ]; then
+if [ -n "$MAC68030" ]; then
   # Mac (HFS) disks by command (hmount, hls, hcopy ...): on the set; the single
   # disk, for 4 MB, has the file manager's
   [ -z "$NET" ] || CROSS=$CROSS /hfs/build-hfs.sh $R

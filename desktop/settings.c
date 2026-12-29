@@ -35,7 +35,7 @@
 enum { P_MON, P_DAY, P_YEAR, P_HOUR, P_MIN, P_AMPM, NP };
 enum { B_NET, B_WALL, B_SET, NB, A_UP = NB, A_DOWN };
 static const int bx[NB] = { 12, 12 + BTN_W + 10, W - 12 - BTN_W };
-/* (Network...: not where there's no such program, the PowerBook 170's single disk) */
+/* (Network...: not where there's no such program, the 68030 Macs' single disk) */
 #define FIRST_B	(access("/bin/network", X_OK) == 0 ? B_NET : B_WALL)
 static const char *const blab[NB] = { "Network...", "Wallpaper...", "Set Clock" };
 
