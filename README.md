@@ -175,8 +175,34 @@ toolchain's `run`.
 
 - The 68000 port this started from is Colin Maykish's
   [Mackerel-08](https://github.com/crmaykish/mackerel-linux).
-- Linux, BusyBox, uClibc-ng, Microwindows (Nano-X) and hfsutils are the work of
-  their authors, under their own licenses.
+- The 68030 Macs' floppy driver builds on Finn Thain's rework of Linux's
+  `swim.c`.
+- Their console font is Tamzen 6x12 by Suraj Kurapati, after Tamsyn by Scott
+  Fial.
+- Linux, BusyBox, uClibc-ng, Microwindows (Nano-X), hfsutils and e2fsprogs are
+  the work of their authors, under their own licenses.
+- `pdisk` was written by Eryk Vershen at Apple; we build NetBSD's copy. Its
+  notice (the years differ from file to file; two files say only "Copyright
+  2000 by Eryk Vershen"):
+
+  > Copyright 1992-1998 by Apple Computer, Inc.
+  > All Rights Reserved
+  >
+  > Permission to use, copy, modify, and distribute this software and
+  > its documentation for any purpose and without fee is hereby granted,
+  > provided that the above copyright notice appears in all copies and
+  > that both the copyright notice and this permission notice appear in
+  > supporting documentation.
+  >
+  > APPLE COMPUTER DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE
+  > INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+  > FOR A PARTICULAR PURPOSE.
+  >
+  > IN NO EVENT SHALL APPLE COMPUTER BE LIABLE FOR ANY SPECIAL, INDIRECT, OR
+  > CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+  > LOSS OF USE, DATA OR PROFITS, WHETHER IN ACTION OF CONTRACT,
+  > NEGLIGENCE, OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION
+  > WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ## Notes
 
